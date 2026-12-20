@@ -163,8 +163,8 @@ html,body{overflow-x:hidden}
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
           <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
         <div class="vid"><label>Pravi AI video</label><select id="optAi">
-          <option value="0">Bez, samo slike u pokretu</option><option value="1">1 scena</option><option value="2">2 scene</option>
-          <option value="3">3 scene</option><option value="sve">Sve scene</option></select></div>
+          <option value="sve" selected>Sve scene (pravi video, najbolje)</option><option value="3">3 scene</option>
+          <option value="2">2 scene</option><option value="1">1 scena</option><option value="0">Bez videa, samo slike (jeftino)</option></select></div>
       </div>
       <div class="row" style="margin-bottom:8px">
         <label class="small"><input type="checkbox" id="optPlanFirst" checked> Prvo mi pokaži plan da ga izmenim</label>
@@ -254,7 +254,7 @@ html,body{overflow-x:hidden}
 (() => {
 "use strict";
 // ---------- konstante ----------
-const KURS = 110, CENA_SLIKE = 0.0398, CENA_VIDEA_S = 0.03;
+const KURS = 110, CENA_SLIKE = 0.15, CENA_VIDEA_S = 0.112; // Nano Banana Pro, Kling 3 Pro
 const WF = "studio.yml", GRANA = "rezultati";
 const FMT_IME = {reel:"Reel", story:"Story", post:"Objava", karusel:"Karusel"};
 const $ = s => document.querySelector(s);
@@ -347,9 +347,9 @@ function procena(fmt, duzina, ai) {
   if (fmt === "post") return CENA_SLIKE;
   if (fmt === "karusel") return 4 * CENA_SLIKE;
   const sek = duzina === "auto" ? (fmt === "story" ? 12 : 25) : +duzina;
-  const scena = Math.max(2, Math.round(sek / 4.5));
+  const scena = Math.max(2, Math.round(sek / 3.75));
   const n = ai === "sve" ? scena : Math.min(+ai, scena);
-  return scena * CENA_SLIKE + n * 6 * CENA_VIDEA_S + 0.02;
+  return scena * CENA_SLIKE + n * 4 * CENA_VIDEA_S + 0.05;
 }
 function osveziCenu() {
   const vid = S.fmt === "reel" || S.fmt === "story";
@@ -647,7 +647,7 @@ function crtajPlan(id) {
     const pp = el("textarea", {rows: 2}); pp.value = s.pokret_prompt || ""; pp.addEventListener("input", () => s.pokret_prompt = pp.value);
     const izv = el("select", {}); [["ai","AI scena sa proizvodom"],["original","Prava fotka, bez izmena"]].forEach(([v,t]) => izv.append(el("option", {value:v, text:t})));
     izv.value = s.izvor || "ai"; if (P.tip === "tema") izv.disabled = true; if ((P.tip || "").startsWith("app")) { izv.value = "original"; izv.disabled = true; }
-    izv.addEventListener("change", () => { s.izvor = izv.value; if (s.izvor === "original") s.ai_video = false; crtajPlan(id); });
+    izv.addEventListener("change", () => { s.izvor = izv.value; crtajPlan(id); });
     const ukl = el("button", {class:"btn sec", text:"Ukloni", onclick: () => { P.scene.splice(i, 1); crtajPlan(id); }});
     const gore = el("button", {class:"btn sec", text:"↑", disabled: i === 0, onclick: () => { [P.scene[i-1], P.scene[i]] = [P.scene[i], P.scene[i-1]]; crtajPlan(id); }});
     ed.append(el("div", {class:"scene"}, img, el("div", {},
@@ -681,7 +681,7 @@ function crtajPlan(id) {
   function cena() {
     let usd = P.scene.length * CENA_SLIKE;
     usd -= P.scene.filter(s => s.izvor === "original").length * CENA_SLIKE;
-    if (video) usd += P.scene.filter(s => s.ai_video).reduce((a, s) => a + [4, 6, 8].find(d => d >= s.sekundi - 0.01 || d === 8) * CENA_VIDEA_S, 0);
+    if (video) usd += P.scene.filter(s => s.ai_video).reduce((a, s) => a + Math.min(15, Math.max(3, Math.ceil(s.sekundi - 0.01))) * CENA_VIDEA_S, 0);
     const c = $("#planCena"); if (c) c.textContent = `oko ${Math.round(usd * KURS)} din`;
     if (video) {
       const zbir = P.scene.reduce((a, s) => a + (+s.sekundi || 0), 0);
