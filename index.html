@@ -218,13 +218,10 @@ html,body{overflow-x:hidden}
       <div class="lock" id="lockBar"><span id="lockTxt">🔒 Katalog je zaključan. Ovde su pravila i opisi za svaki brend.</span>
         <button class="btn sec" id="lockBtn">Otključaj za izmene</button></div>
       <div class="card" style="margin-bottom:18px">
-        <h2>O biznisu</h2>
-        <p class="small muted">Važi za sve proizvode: ime brenda, ton, kako se poručuje.</p>
+        <h2>Opšta pravila</h2>
+        <p class="small muted">Važe za sve brendove (ton, šta se ne izmišlja). Ime brenda, logo i poručivanje pišu se posebno kod svakog brenda ispod, i brendovi se nikad ne mešaju.</p>
         <textarea id="bizText" rows="5"></textarea>
         <div class="row" style="margin-top:8px"><button class="btn" id="bizSave">Sačuvaj</button></div>
-        <h3>Logo brenda (ide u ugao svakog videa i slike)</h3>
-        <div id="brendLogo"></div>
-        <label class="filebtn">＋ Zameni logo brenda<input type="file" id="brendLogoFile" accept="image/png,image/webp,image/jpeg"></label>
       </div>
       <div class="row" style="margin-bottom:12px"><input type="text" id="newProd" placeholder="Novi proizvod, npr. majice" style="max-width:300px"><button class="btn" id="addProd">Dodaj proizvod</button></div>
       <div class="prods" id="prods"></div>
@@ -377,6 +374,7 @@ async function posalji() {
   if (!S.token) return otvoriPodesavanja();
   const proizvod = $("#optProd").value;
   if (!proizvod) return toast("Izaberi proizvod.");
+  if (proizvod === "univerzalni" && !S.prilozi.length) return toast("Za univerzalni profil priloži bar jednu sliku (＋ Priloži slike).");
   const pr = S.proizvodi.find(x => x.ime === proizvod); // "tema" nema fotke i to je u redu
   if (pr && !pr.fotke.length && !S.prilozi.length) return toast(`Za „${proizvod}“ nema fotki u Katalogu. Priloži slike uz zahtev.`);
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
@@ -727,9 +725,10 @@ function crtajKalendar() {
 }
 
 // ---------- katalog ----------
+const IMENA = {"kostobrani": "Tadić Sport: kostobrani", "flasice": "Flašice", "player-dna": "Player DNA",
+               "prodavnica": "Tvoja.Prodavnica App", "maker-orderbook": "Maker Orderbook"};
 async function ucitajKatalog() {
   const dirs = (await lista("katalog", "main")).filter(d => d.type === "dir" && d.name !== "logo");
-  S.brendLogo = (await lista("katalog/logo", "main")).filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => f.path);
   S.proizvodi = await Promise.all(dirs.map(async d => {
     const img = f => /\.(jpe?g|png|webp)$/i.test(f.name);
     const sl = (await lista(`katalog/${d.name}/slike`, "main")).filter(img);
@@ -740,7 +739,8 @@ async function ucitajKatalog() {
     return {ime: d.name, fotke: sl.map(f => f.path), reference: ref.map(f => f.path), logo: lg.map(f => f.path), info, sha};
   }));
   const sel = $("#optProd"), staro = sel.value; sel.textContent = "";
-  S.proizvodi.forEach(p => sel.append(el("option", {value: p.ime, text: p.ime})));
+  S.proizvodi.forEach(p => sel.append(el("option", {value: p.ime, text: IMENA[p.ime] || p.ime})));
+  sel.append(el("option", {value: "univerzalni", text: "🧪 Univerzalno: bilo šta sa moje slike"}));
   sel.append(el("option", {value: "tema", text: "Bez proizvoda: video na temu"}));
   if (staro) sel.value = staro;
   const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : "";
@@ -757,8 +757,6 @@ function slikeRed(putanje, naziv) {
   return ph;
 }
 function crtajKatalog() {
-  const lb = $("#brendLogo"); lb.textContent = "";
-  lb.append(slikeRed(S.brendLogo || [], "logo"));
   const box = $("#prods"); box.textContent = "";
   for (const p of S.proizvodi) {
     const ta = el("textarea", {rows: 7, placeholder:"Opis proizvoda: šta je, za koga, prave mere, prednosti, cena, kako se poručuje"});
@@ -903,7 +901,6 @@ $("#calPrev").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYe
 $("#calNext").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + 1, 1); crtajKalendar(); });
 $("#bizSave").addEventListener("click", () => sacuvajTekst("katalog/biznis.md", $("#bizText").value));
 $("#addProd").addEventListener("click", dodajProizvod);
-$("#brendLogoFile").addEventListener("change", e => otpremiLogo("katalog/logo", e.target.files[0]));
 
 crtajPoruke(); osveziCenu(); crtajKalendar(); povezi();
 setInterval(() => { if (S.token && S.aktivni.size) pratiAktivne(); }, 10000);
