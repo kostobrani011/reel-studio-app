@@ -430,7 +430,16 @@ async function otvori(id) {
   if (S.aktivni.has(id)) { pv.append(el("div", {class:"empty", text:"Radim na ovome. Osvežava se samo."})); $("#editor").textContent = ""; return; }
   if (p.status === "greska") {
     pv.append(el("p", {text: "Izrada nije uspela."}));
-    if (p.log) pv.append(el("a", {href: p.log, target:"_blank", rel:"noopener", text:"Pogledaj detalje na GitHub-u"}));
+    if (p.greska_tekst) pv.append(el("p", {class:"small muted", text: "Razlog: " + p.greska_tekst}));
+    if (p.ulaz) pv.append(el("div", {class:"row", style:"margin:8px 0"}, el("button", {class:"btn", text:"Pokušaj ponovo", onclick: async e => {
+      e.target.disabled = true;
+      try {
+        await pokreni({...p.ulaz, id});
+        S.aktivni.set(id, Date.now()); sacuvajLokalno(); S.poslovi[id] = {...p, status: "u_toku"};
+        poruka("Pokušavam ponovo.", "bot", id); otvori(id);
+      } catch (er) { toast("Nije pošlo: " + er.message); e.target.disabled = false; }
+    }})));
+    if (p.log) pv.append(el("a", {href: p.log, target:"_blank", rel:"noopener", class:"small", text:"Detalji na GitHub-u (traži prijavu)"}));
   }
   if (p.status === "gotovo" && p.glavni) {
     const vid = /\.mp4$/.test(p.glavni);
