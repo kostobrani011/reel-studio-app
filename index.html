@@ -310,6 +310,8 @@ async function posalji() {
   if (!S.token) return otvoriPodesavanja();
   const proizvod = $("#optProd").value;
   if (!proizvod) return toast("Prvo dodaj proizvod u Katalogu.");
+  const pr = S.proizvodi.find(x => x.ime === proizvod);
+  if (pr && !pr.fotke.length) { prikaziTab("katalog"); return toast(`Proizvod „${proizvod}“ nema fotografija. Dodaj ih ovde u Katalogu.`); }
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
   const mod = $("#optPlanFirst").checked ? "plan" : "sve";
   const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
