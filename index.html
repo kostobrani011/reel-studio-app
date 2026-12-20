@@ -46,7 +46,9 @@ textarea{resize:vertical}
 .ocena button.on.dobro{border-color:var(--acc);background:var(--acc-soft)}
 .ocena button.on.lose{border-color:var(--warn);background:#fde2d4}
 .lock{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff7e0;border:1px solid #f0d890;border-radius:12px;padding:10px 14px;margin-bottom:14px}
-.zakljucano .card textarea,.zakljucano .card input,.zakljucano .card select,.zakljucano #newProd{pointer-events:none;background:#f7f5ef;color:#555}
+.zakljucano .card input,.zakljucano .card select,.zakljucano #newProd{pointer-events:none;background:#f7f5ef;color:#555}
+.zakljucano .card textarea{background:#f7f5ef;color:#333;resize:none;overflow:hidden}
+.photos.mala img{width:40px!important;height:40px!important;opacity:.75}
 .zakljucano .card .btn,.zakljucano .card .filebtn,.zakljucano #addProd,.zakljucano #newProd{display:none!important}
 .send{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:20px;flex:none}
 .send:disabled{opacity:.5;cursor:default}
@@ -743,7 +745,7 @@ async function ucitajKatalog() {
   sel.append(el("option", {value: "univerzalni", text: "🧪 Univerzalno: bilo šta sa moje slike"}));
   sel.append(el("option", {value: "tema", text: "Bez proizvoda: video na temu"}));
   if (staro) sel.value = staro;
-  const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : "";
+  const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : ""; zakljucaj();
   crtajKatalog();
 }
 function fileBtn(tekst, accept, vise, kad) {
@@ -751,8 +753,8 @@ function fileBtn(tekst, accept, vise, kad) {
   inp.addEventListener("change", () => { if (inp.files.length) kad(vise ? inp.files : inp.files[0]); });
   return el("label", {class:"filebtn"}, "＋ " + tekst, inp);
 }
-function slikeRed(putanje, naziv) {
-  const ph = el("div", {class:"photos"});
+function slikeRed(putanje, naziv, mala) {
+  const ph = el("div", {class: mala ? "photos mala" : "photos"});
   putanje.forEach(fp => { const i = el("img", {alt: naziv}); ph.append(i); blobUrl(fp, "main").then(u => i.src = u); });
   return ph;
 }
@@ -760,7 +762,7 @@ function crtajKatalog() {
   const box = $("#prods"); box.textContent = "";
   for (const p of S.proizvodi) {
     const ta = el("textarea", {rows: 7, placeholder:"Opis proizvoda: šta je, za koga, prave mere, prednosti, cena, kako se poručuje"});
-    citaj(`katalog/${p.ime}/opis.md`, "main").then(f => { if (f) ta.value = f.text; });
+    citaj(`katalog/${p.ime}/opis.md`, "main").then(f => { if (f) ta.value = f.text; zakljucaj(); });
     const tip = el("select", {});
     [["fizicki","Fizički proizvod"],["app-mobilni","Mobilna aplikacija (snimci ekrana telefona)"],["app-pc","PC program (snimci ekrana računara)"]]
       .forEach(([v, t]) => tip.append(el("option", {value: v, text: t})));
@@ -781,14 +783,14 @@ function crtajKatalog() {
     const ref = fileBtn("Dodaj referentnu sliku", "image/*", true, f => otpremi(`katalog/${p.ime}/reference`, f));
     const lg = fileBtn(p.logo.length ? "Zameni logo" : "Dodaj logo", "image/png,image/webp,image/jpeg", false, f => otpremiLogo(`katalog/${p.ime}/logo`, f));
     box.append(el("div", {class:"card"},
-      el("h2", {text: p.ime}),
+      el("h2", {text: IMENA[p.ime] || p.ime}),
       el("label", {class:"small", text:"Vrsta"}), tip,
       el("h3", {text: fiz ? `Fotografije proizvoda (${p.fotke.length})` : `Pravi snimci ekrana (${p.fotke.length})`}),
       el("div", {class:"small muted", text: fiz ? "Uz svaku fotku upiši veličinu ili model, da Srba zna kako proizvod stvarno izgleda. To se ne piše u objavama." : "Srba koristi samo ove snimke, ništa ne izmišlja."}),
       file, fot,
-      fiz ? el("h3", {text:"Referentne slike za veličinu (npr. tabela veličina na nozi)"}) : null,
-      fiz ? slikeRed(p.reference, "referenca") : null, fiz ? ref : null,
-      el("h3", {text:"Logo proizvoda (opciono, inače ide logo brenda)"}), slikeRed(p.logo, "logo"), lg,
+      el("h3", {text:"Logo brenda (ide u ugao videa i slika samo ovog brenda)"}), slikeRed(p.logo, "logo"), lg,
+      fiz ? el("div", {class:"small muted", style:"margin-top:12px", text:"Referenca za veličinu (Srba je koristi, ne prikazuje se)"}) : null,
+      fiz ? slikeRed(p.reference, "referenca", true) : null, fiz ? ref : null,
       el("h3", {text:"Opis"}), ta,
       el("div", {class:"row", style:"margin-top:8px"}, el("button", {class:"btn", text:"Sačuvaj", onclick: async () => {
         await sacuvajTekst(`katalog/${p.ime}/opis.md`, ta.value, true);
@@ -851,6 +853,7 @@ function prikaziTab(v) {
   window.scrollTo(0, 0);
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.v === v));
   document.querySelectorAll(".view").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
+  if (v === "katalog") zakljucaj();
 }
 function postaviFmt(f) {
   S.fmt = f; document.querySelectorAll("#fmtChips .chip").forEach(c => c.classList.toggle("on", c.dataset.f === f)); osveziCenu();
@@ -878,6 +881,15 @@ $("#prilogFile").addEventListener("change", e => {
   for (const f of e.target.files) S.prilozi.push({file: f, url: URL.createObjectURL(f), oznaka: ""});
   e.target.value = ""; crtajPriloge();
 });
+// Zaključano: sve se čita (polja se rašire do kraja teksta), ali ništa ne može da se menja.
+function zakljucaj() {
+  const v = $("#v-katalog"), z = v.classList.contains("zakljucano");
+  v.querySelectorAll(".card textarea").forEach(ta => {
+    ta.readOnly = z;
+    ta.style.height = "auto";
+    if (z) ta.style.height = (ta.scrollHeight + 4) + "px";
+  });
+}
 $("#lockBtn").addEventListener("click", () => {
   const v = $("#v-katalog");
   if (v.classList.contains("zakljucano")) {
@@ -886,6 +898,7 @@ $("#lockBtn").addEventListener("click", () => {
   } else {
     v.classList.add("zakljucano"); $("#lockTxt").textContent = "🔒 Katalog je zaključan. Ovde su pravila i opisi za svaki brend."; $("#lockBtn").textContent = "Otključaj za izmene";
   }
+  zakljucaj();
 });
 $("#prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) posalji(); });
 $("#filterFmt").addEventListener("change", crtajGrid);
