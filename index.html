@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Srba</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f3d2e">
+<link rel="icon" href="ikona-192.png">
+<link rel="apple-touch-icon" href="ikona-192-m.png">
 <style>
 :root{
   --bg:#f4f1ea; --panel:#ffffff; --ink:#1d2321; --muted:#6b736f; --line:#e4dfd4;
@@ -997,6 +1001,8 @@ $("#addProd").addEventListener("click", dodajProizvod);
 crtajPoruke(); osveziCenu(); crtajKalendar(); povezi();
 setInterval(() => { if (S.token && S.aktivni.size) pratiAktivne(); }, 10000);
 })();
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>

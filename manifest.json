@@ -1,0 +1,37 @@
+{
+  "name": "Srba",
+  "short_name": "Srba",
+  "description": "Pričaj sa Srbom: reelovi, story i objave",
+  "id": "/reel-studio-app/",
+  "start_url": "/reel-studio-app/",
+  "scope": "/reel-studio-app/",
+  "display": "standalone",
+  "background_color": "#f4f1ea",
+  "theme_color": "#0f3d2e",
+  "icons": [
+    {
+      "src": "ikona-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "ikona-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "ikona-192-m.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "ikona-512-m.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
