@@ -90,11 +90,39 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
 .status{font-size:12px;padding:2px 8px;border-radius:999px;background:#eee}
 .status.gotovo{background:var(--acc-soft);color:#0b5e41}.status.greska{background:#fde2d4;color:var(--warn)}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#17201c;color:#fff;padding:10px 16px;border-radius:12px;z-index:20}
+.mnav{display:none}
+.filebtn{display:inline-flex;align-items:center;gap:6px;border:2px dashed var(--acc);color:var(--acc);background:var(--acc-soft);border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer;margin:4px 0}
+.filebtn input{display:none}
+html,body{overflow-x:hidden}
 @media (max-width:900px){
-  .app{grid-template-columns:1fr;height:auto}
-  .chat{height:70vh}
-  .split{grid-template-columns:1fr}
-  .tabs{margin:0}
+  .app{display:block;height:auto}
+  .chat{display:none;height:calc(100dvh - 64px);border-right:0}
+  body.m-chat .chat{display:flex}
+  body.m-chat .main{display:none}
+  .main{min-height:calc(100dvh - 64px)}
+  .topbar{margin:8px;padding:6px 8px 6px 16px;border-radius:18px}
+  .topbar .tabs{display:none}
+  .topbar .logo{margin-right:auto}
+  .view{padding:8px 8px 84px}
+  .split{display:flex;flex-direction:column;gap:12px}
+  #preview{order:-1}
+  #preview.prazno{display:none}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .scene{grid-template-columns:56px 1fr}
+  .scene img{width:56px}
+  .scene .f{grid-template-columns:1fr 70px}
+  .scene .f label{grid-column:1/-1}
+  .cal{gap:3px}
+  .day{min-height:58px;padding:3px;font-size:11px}
+  .day .it{font-size:10px;padding:1px 3px}
+  .cal .h{font-size:10px}
+  .prods{grid-template-columns:1fr}
+  .phone{max-width:360px;margin:0 auto}
+  .mnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;height:64px;background:#fff;border-top:1px solid var(--line);z-index:9;padding-bottom:env(safe-area-inset-bottom)}
+  .mnav button{border:0;background:none;color:var(--muted);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .mnav button b{font-size:20px;line-height:1}
+  .mnav button.on{color:var(--acc);font-weight:700}
+  .toast{bottom:80px}
 }
 </style>
 </head>
@@ -156,7 +184,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
             <select id="filterFmt" style="width:auto"><option value="">Svi formati</option><option value="reel">Reel</option><option value="story">Story</option><option value="post">Objava</option><option value="karusel">Karusel</option></select></div>
             <div class="grid" id="grid"></div></div>
         </div>
-        <div class="card" id="preview"><div class="empty">Izaberi objavu da je vidiš ovde.</div></div>
+        <div class="card prazno" id="preview"><div class="empty">Izaberi objavu da je vidiš ovde.</div></div>
       </div>
     </section>
 
@@ -179,7 +207,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
         <div class="row" style="margin-top:8px"><button class="btn" id="bizSave">Sačuvaj</button></div>
         <h3>Logo brenda (ide u ugao svakog videa i slike)</h3>
         <div id="brendLogo"></div>
-        <input type="file" id="brendLogoFile" accept="image/png,image/webp,image/jpeg">
+        <label class="filebtn">＋ Zameni logo brenda<input type="file" id="brendLogoFile" accept="image/png,image/webp,image/jpeg"></label>
       </div>
       <div class="row" style="margin-bottom:12px"><input type="text" id="newProd" placeholder="Novi proizvod, npr. majice" style="max-width:300px"><button class="btn" id="addProd">Dodaj proizvod</button></div>
       <div class="prods" id="prods"></div>
@@ -187,6 +215,12 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
   </main>
 </div>
 
+<nav class="mnav" id="mnav">
+  <button data-m="chat"><b>💬</b>Srba</button>
+  <button data-m="objave" class="on"><b>▦</b>Objave</button>
+  <button data-m="kalendar"><b>📅</b>Kalendar</button>
+  <button data-m="katalog"><b>📦</b>Katalog</button>
+</nav>
 <div class="modal hidden" id="settings">
   <div class="card">
     <h2>Podešavanja</h2>
@@ -368,7 +402,7 @@ function crtajGrid() {
   const filt = $("#filterFmt").value;
   const lista = Object.values(S.poslovi).filter(p => !filt || p.format === filt)
     .sort((a, b) => (b.id || "").localeCompare(a.id || ""));
-  if (!lista.length) { g.append(el("div", {class:"empty", text:"Još nema objava. Napiši prvi zahtev levo."})); return; }
+  if (!lista.length) { g.append(el("div", {class:"empty", style:"grid-column:1/-1", text:"Još nema objava. Napiši prvi zahtev Srbi."})); return; }
   for (const p of lista) {
     const t = el("div", {class: "tile" + (S.izabran === p.id ? " sel" : ""), onclick: () => otvori(p.id)});
     if ((p.format === "post" || p.format === "karusel")) t.style.aspectRatio = "4/5";
@@ -389,7 +423,7 @@ function crtajGrid() {
 async function otvori(id) {
   S.izabran = id; crtajGrid(); prikaziTab("objave");
   const p = S.poslovi[id] || {id};
-  const pv = $("#preview"); pv.textContent = "";
+  const pv = $("#preview"); pv.textContent = ""; pv.classList.remove("prazno");
   pv.append(el("div", {class:"row", style:"justify-content:space-between"},
     el("h2", {text: p.naslov || "Objava"}), el("span", {class:"status " + (p.status || ""), text: S.aktivni.has(id) ? "u toku" : (p.status || "")})));
   if (p.zahtev) pv.append(el("p", {class:"small muted", text: p.zahtev}));
@@ -634,6 +668,11 @@ async function ucitajKatalog() {
   const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : "";
   crtajKatalog();
 }
+function fileBtn(tekst, accept, vise, kad) {
+  const inp = el("input", {type:"file", accept, multiple: vise});
+  inp.addEventListener("change", () => { if (inp.files.length) kad(vise ? inp.files : inp.files[0]); });
+  return el("label", {class:"filebtn"}, "＋ " + tekst, inp);
+}
 function slikeRed(putanje, naziv) {
   const ph = el("div", {class:"photos"});
   putanje.forEach(fp => { const i = el("img", {alt: naziv}); ph.append(i); blobUrl(fp, "main").then(u => i.src = u); });
@@ -661,19 +700,16 @@ function crtajKatalog() {
       oz.value = oznake[ime] || ""; oz.addEventListener("input", () => oznake[ime] = oz.value);
       fot.append(el("div", {class:"row", style:"margin:6px 0;flex-wrap:nowrap"}, i, oz));
     });
-    const file = el("input", {type:"file", accept:"image/*", multiple: true});
-    file.addEventListener("change", () => otpremi(`katalog/${p.ime}/slike`, file.files));
-    const ref = el("input", {type:"file", accept:"image/*", multiple: true});
-    ref.addEventListener("change", () => otpremi(`katalog/${p.ime}/reference`, ref.files));
-    const lg = el("input", {type:"file", accept:"image/png,image/webp,image/jpeg"});
-    lg.addEventListener("change", () => otpremiLogo(`katalog/${p.ime}/logo`, lg.files[0]));
     const fiz = tip.value === "fizicki";
+    const file = fileBtn(fiz ? "Dodaj fotografije" : "Dodaj snimke ekrana", "image/*", true, f => otpremi(`katalog/${p.ime}/slike`, f));
+    const ref = fileBtn("Dodaj referentnu sliku", "image/*", true, f => otpremi(`katalog/${p.ime}/reference`, f));
+    const lg = fileBtn(p.logo.length ? "Zameni logo" : "Dodaj logo", "image/png,image/webp,image/jpeg", false, f => otpremiLogo(`katalog/${p.ime}/logo`, f));
     box.append(el("div", {class:"card"},
       el("h2", {text: p.ime}),
       el("label", {class:"small", text:"Vrsta"}), tip,
       el("h3", {text: fiz ? `Fotografije proizvoda (${p.fotke.length})` : `Pravi snimci ekrana (${p.fotke.length})`}),
       el("div", {class:"small muted", text: fiz ? "Uz svaku fotku upiši veličinu ili model, da Srba zna kako proizvod stvarno izgleda. To se ne piše u objavama." : "Srba koristi samo ove snimke, ništa ne izmišlja."}),
-      fot, el("label", {class:"small", text:"Dodaj"}), file,
+      file, fot,
       fiz ? el("h3", {text:"Referentne slike za veličinu (npr. tabela veličina na nozi)"}) : null,
       fiz ? slikeRed(p.reference, "referenca") : null, fiz ? ref : null,
       el("h3", {text:"Logo proizvoda (opciono, inače ide logo brenda)"}), slikeRed(p.logo, "logo"), lg,
@@ -702,6 +738,7 @@ async function otpremiLogo(folder, f) {
   } catch (e) { toast("Logo nije sačuvan: " + e.message); }
 }
 async function otpremi(folder, files) {
+  toast(`Otpremam ${files.length} ${files.length === 1 ? "sliku" : "slika"}...`);
   for (const f of files) {
     const buf = new Uint8Array(await smanji(f));
     let x = ""; for (let i = 0; i < buf.length; i += 0x8000) x += String.fromCharCode(...buf.subarray(i, i + 0x8000));
@@ -732,6 +769,10 @@ async function dodajProizvod() {
 
 // ---------- tabovi, podešavanja ----------
 function prikaziTab(v) {
+  document.body.classList.toggle("m-chat", v === "chat");
+  document.querySelectorAll("#mnav button").forEach(t => t.classList.toggle("on", t.dataset.m === v));
+  if (v === "chat") { $("#msgs").scrollTop = 1e9; return; }
+  window.scrollTo(0, 0);
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.v === v));
   document.querySelectorAll(".view").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
 }
@@ -750,6 +791,8 @@ async function povezi() {
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => prikaziTab(t.dataset.v)));
+document.querySelectorAll("#mnav button").forEach(t => t.addEventListener("click", () => prikaziTab(t.dataset.m)));
+if (window.matchMedia("(max-width:900px)").matches) prikaziTab("chat");
 document.querySelectorAll("#fmtChips .chip").forEach(c => c.addEventListener("click", () => postaviFmt(c.dataset.f)));
 ["#optLen", "#optAi"].forEach(s => $(s).addEventListener("change", osveziCenu));
 $("#sendBtn").addEventListener("click", posalji);
