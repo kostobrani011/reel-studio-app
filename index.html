@@ -35,7 +35,19 @@ button{cursor:pointer}
 select,input[type=text],input[type=number],input[type=password],input[type=date],textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:7px 9px}
 textarea{resize:vertical}
 .send-row{display:flex;gap:8px;align-items:flex-end}
-.send-row textarea{min-height:64px}
+.send-row textarea{min-height:120px;max-height:45vh;font-size:16px}
+.prilozi{display:flex;gap:8px;overflow-x:auto;margin-bottom:8px}
+.prilog{position:relative;flex:none;width:84px}
+.prilog img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
+.prilog input{width:84px;font-size:11px;padding:3px 5px;margin-top:3px}
+.prilog .x{position:absolute;top:3px;right:3px;border:0;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.7);color:#fff;font-size:13px;line-height:22px;padding:0}
+.ocena{display:flex;gap:8px;margin:6px 0}
+.ocena button{flex:1;border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px;font-weight:600}
+.ocena button.on.dobro{border-color:var(--acc);background:var(--acc-soft)}
+.ocena button.on.lose{border-color:var(--warn);background:#fde2d4}
+.lock{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff7e0;border:1px solid #f0d890;border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.zakljucano .card textarea,.zakljucano .card input,.zakljucano .card select,.zakljucano #newProd{pointer-events:none;background:#f7f5ef;color:#555}
+.zakljucano .card .btn,.zakljucano .card .filebtn,.zakljucano #addProd,.zakljucano #newProd{display:none!important}
 .send{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:20px;flex:none}
 .send:disabled{opacity:.5;cursor:default}
 .price{font-size:12px;color:var(--muted);margin-top:6px}
@@ -143,7 +155,7 @@ html,body{overflow-x:hidden}
         <button class="chip" data-f="karusel">Karusel</button>
       </div>
       <div class="opts">
-        <div><label>Proizvod</label><select id="optProd"></select></div>
+        <div><label>Brend / proizvod</label><select id="optProd"></select></div>
         <div><label>Jezik</label><select id="optLang"><option value="sr">Srpski</option><option value="en">Engleski</option></select></div>
         <div class="vid"><label>Dužina (okvirno)</label><select id="optLen">
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
@@ -155,6 +167,9 @@ html,body{overflow-x:hidden}
       <div class="row" style="margin-bottom:8px">
         <label class="small"><input type="checkbox" id="optPlanFirst" checked> Prvo mi pokaži plan da ga izmenim</label>
       </div>
+      <div class="prilozi" id="prilozi"></div>
+      <div class="row" style="margin-bottom:6px"><label class="filebtn" style="padding:6px 12px;font-size:13px">＋ Priloži slike<input type="file" id="prilogFile" accept="image/*" multiple></label>
+        <span class="small muted">po želji, inače Srba uzima fotke iz Kataloga</span></div>
       <div class="send-row">
         <textarea id="prompt" placeholder="Npr: Reel za personalizovane kostobrane kao poklon za Božić, energično, za roditelje mladih fudbalera"></textarea>
         <button class="send" id="sendBtn" title="Pošalji">↑</button>
@@ -199,7 +214,9 @@ html,body{overflow-x:hidden}
       </div>
     </section>
 
-    <section class="view hidden" id="v-katalog">
+    <section class="view hidden zakljucano" id="v-katalog">
+      <div class="lock" id="lockBar"><span id="lockTxt">🔒 Katalog je zaključan. Ovde su pravila i opisi za svaki brend.</span>
+        <button class="btn sec" id="lockBtn">Otključaj za izmene</button></div>
       <div class="card" style="margin-bottom:18px">
         <h2>O biznisu</h2>
         <p class="small muted">Važi za sve proizvode: ime brenda, ton, kako se poručuje.</p>
@@ -263,7 +280,7 @@ const S = {
   fmt: "reel", poslovi: {}, izabran: null, plan: null, planSha: null,
   proizvodi: [], blobs: {}, aktivni: new Map(Object.entries(JSON.parse(localStorage.getItem("rs_aktivni") || "{}"))),
   poruke: JSON.parse(localStorage.getItem("rs_poruke") || "[]"),
-  cal: new Date(),
+  cal: new Date(), prilozi: [],
 };
 const sacuvajLokalno = () => {
   localStorage.setItem("rs_aktivni", JSON.stringify(Object.fromEntries(S.aktivni)));
@@ -341,6 +358,19 @@ function osveziCenu() {
   const usd = procena(S.fmt, $("#optLen").value, $("#optAi").value);
   $("#priceHint").textContent = `Procena: oko ${Math.round(usd * KURS)} din (${usd.toFixed(2)} $). Glas i muzika idu iz ElevenLabs paketa.`;
 }
+function crtajPriloge() {
+  const box = $("#prilozi"); box.textContent = "";
+  S.prilozi.forEach((p, i) => {
+    const oz = el("input", {type:"text", placeholder:"oznaka"}); oz.value = p.oznaka;
+    oz.addEventListener("input", () => p.oznaka = oz.value);
+    box.append(el("div", {class:"prilog"}, el("img", {src: p.url, alt:""}),
+      el("button", {class:"x", text:"×", title:"Ukloni", onclick: () => { S.prilozi.splice(i, 1); crtajPriloge(); }}), oz));
+  });
+}
+async function bajtoviU64(buf) {
+  let x = ""; for (let i = 0; i < buf.length; i += 0x8000) x += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(x);
+}
 async function posalji() {
   const zahtev = $("#prompt").value.trim();
   if (!zahtev) return toast("Napiši šta želiš.");
@@ -348,19 +378,30 @@ async function posalji() {
   const proizvod = $("#optProd").value;
   if (!proizvod) return toast("Izaberi proizvod.");
   const pr = S.proizvodi.find(x => x.ime === proizvod); // "tema" nema fotke i to je u redu
-  if (pr && !pr.fotke.length) { prikaziTab("katalog"); return toast(`Proizvod „${proizvod}“ nema fotografija. Dodaj ih ovde u Katalogu.`); }
+  if (pr && !pr.fotke.length && !S.prilozi.length) return toast(`Za „${proizvod}“ nema fotki u Katalogu. Priloži slike uz zahtev.`);
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
   const mod = $("#optPlanFirst").checked ? "plan" : "sve";
   const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
                   duzina: $("#optLen").value, ai_video: $("#optAi").value, zahtev, napomena: ""};
   $("#sendBtn").disabled = true;
   try {
+    if (S.prilozi.length) {
+      toast("Otpremam priložene slike...");
+      const oznake = {};
+      for (let i = 0; i < S.prilozi.length; i++) {
+        const ime = `${i + 1}.jpg`;
+        await upisi(`${id}/ulaz/${ime}`, await bajtoviU64(new Uint8Array(await smanji(S.prilozi[i].file))), `${id}: prilog`, GRANA);
+        if (S.prilozi[i].oznaka) oznake[ime] = S.prilozi[i].oznaka;
+      }
+      await upisi(`${id}/ulaz/oznake.json`, b64(JSON.stringify(oznake)), `${id}: oznake`, GRANA);
+    }
     await pokreni(inputs);
     poruka(zahtev, "me");
     poruka(mod === "plan" ? "Pravim plan, traje oko pola minuta..." : `Pravim ${FMT_IME[S.fmt]}, traje nekoliko minuta...`);
     S.poslovi[id] = {id, status: "u_toku", format: S.fmt, proizvod, zahtev, mod, naslov: zahtev.slice(0, 40)};
     S.aktivni.set(id, Date.now()); sacuvajLokalno();
-    $("#prompt").value = "";
+    $("#prompt").value = ""; rastiPrompt();
+    S.prilozi = []; crtajPriloge();
     crtajGrid();
   } catch (e) { poruka("Nije pošlo: " + e.message); }
   finally { $("#sendBtn").disabled = false; }
@@ -369,7 +410,7 @@ async function posalji() {
 // ---------- poslovi ----------
 async function ucitajPoslove() {
   const dirs = await lista("", GRANA);
-  await Promise.all(dirs.filter(d => d.type === "dir").map(async d => {
+  await Promise.all(dirs.filter(d => d.type === "dir" && !d.name.startsWith("_")).map(async d => {
     try {
       const f = await citaj(d.name + "/meta.json", GRANA);
       if (f) { const m = JSON.parse(f.text); m._sha = f.sha; S.poslovi[d.name] = {...(S.poslovi[d.name] || {}), ...m}; }
@@ -413,7 +454,7 @@ function crtajGrid() {
     } else {
       t.append(el("div", {class:"spin", text: st === "u_toku" ? "Radim..." : st === "plan" ? "Plan čeka tvoju potvrdu" : st === "greska" ? "Greška" : ""}));
     }
-    t.append(el("span", {class:"badge", text: FMT_IME[p.format] || ""}));
+    t.append(el("span", {class:"badge", text: (FMT_IME[p.format] || "") + (p.ocena === "dobro" ? " 👍" : p.ocena === "lose" ? " 👎" : "")}));
     t.append(el("div", {class:"cap", text: p.naslov || p.zahtev || ""}));
     g.append(t);
   }
@@ -467,6 +508,14 @@ async function otvori(id) {
         const u = await blobUrl(`${id}/${f}`, GRANA); const a = el("a", {href: u, download: `${id}-${f}`}); document.body.append(a); a.click(); a.remove(); }}));
     }
     pv.append(dl);
+    // ocena: Srba uči iz nje
+    const kom = el("textarea", {rows: 2, placeholder: "Komentar: šta je dobro, šta ne valja (npr. flašica izgleda prevelika, glas prespor)"});
+    kom.value = p.ocena_komentar || "";
+    const bD = el("button", {class: "dobro" + (p.ocena === "dobro" ? " on" : ""), text: "👍 Dobro"});
+    const bL = el("button", {class: "lose" + (p.ocena === "lose" ? " on" : ""), text: "👎 Loše"});
+    bD.addEventListener("click", () => oceni(id, "dobro", kom.value, bD));
+    bL.addEventListener("click", () => oceni(id, "lose", kom.value, bL));
+    pv.append(el("h3", {text:"Kako ti se sviđa? Srba pamti i uči"}), kom, el("div", {class:"ocena"}, bD, bL));
     pv.append(el("div", {class:"row", style:"margin-top:8px"},
       el("button", {class:"btn", text:"⬇ Preuzmi sve (ZIP)", onclick: e => preuzmiSve(id, p, ta.value, e.target)})));
     const nap = el("textarea", {rows: 3, placeholder:"Šta da promenim? Npr: glas energičniji, druga scena na terenu, kraći tekst na ekranu"});
@@ -482,6 +531,26 @@ async function otvori(id) {
   pv.append(el("div", {class:"row", style:"margin-top:12px"},
     el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }})));
   await ucitajPlan(id);
+}
+async function oceni(id, ocena, komentar, dugme) {
+  dugme.disabled = true;
+  try {
+    const p = S.poslovi[id] || {};
+    const P = S.plan && S.plan.scene ? S.plan : {};
+    const brend = p.proizvod || P.proizvod || "tema";
+    const put = `_ucenje/${brend}.json`;
+    const f = await citaj(put, GRANA);
+    const lista = f ? JSON.parse(f.text) : [];
+    const stavka = {id, ocena, komentar: komentar.trim(), zahtev: p.zahtev || P.zahtev || "", format: p.format || P.format,
+      glas: P.glas || "", scene: (P.scene || []).map(s => `${s.tekst_na_ekranu || ""} [${s.izvor || "ai"}${s.ai_video ? ", AI video" : ""}] ${(s.slika_prompt || "").slice(0, 160)}`),
+      datum: new Date().toISOString().slice(0, 10)};
+    const i = lista.findIndex(x => x.id === id);
+    if (i >= 0) lista[i] = stavka; else lista.push(stavka);
+    await upisi(put, b64(JSON.stringify(lista.slice(-60), null, 2)), `Ocena ${id}: ${ocena}`, GRANA, f && f.sha);
+    await sacuvajMeta(id, {ocena, ocena_komentar: komentar.trim()});
+    toast(ocena === "dobro" ? "Zapamćeno: ovako treba." : "Zapamćeno: ovo više neće raditi.");
+    crtajGrid(); otvori(id);
+  } catch (e) { toast("Ocena nije sačuvana: " + e.message); dugme.disabled = false; }
 }
 async function ponovo(id, napomena, dugme) {
   const P = S.plan || {};
@@ -805,6 +874,21 @@ if (window.matchMedia("(max-width:900px)").matches) prikaziTab("chat");
 document.querySelectorAll("#fmtChips .chip").forEach(c => c.addEventListener("click", () => postaviFmt(c.dataset.f)));
 ["#optLen", "#optAi"].forEach(s => $(s).addEventListener("change", osveziCenu));
 $("#sendBtn").addEventListener("click", posalji);
+function rastiPrompt() { const t = $("#prompt"); t.style.height = "auto"; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 120), window.innerHeight * 0.45) + "px"; }
+$("#prompt").addEventListener("input", rastiPrompt);
+$("#prilogFile").addEventListener("change", e => {
+  for (const f of e.target.files) S.prilozi.push({file: f, url: URL.createObjectURL(f), oznaka: ""});
+  e.target.value = ""; crtajPriloge();
+});
+$("#lockBtn").addEventListener("click", () => {
+  const v = $("#v-katalog");
+  if (v.classList.contains("zakljucano")) {
+    if (!confirm("Otključati Katalog? Izmene ovde menjaju pravila za sve buduće objave.")) return;
+    v.classList.remove("zakljucano"); $("#lockTxt").textContent = "🔓 Katalog je otključan. Ne zaboravi Sačuvaj kod svake izmene."; $("#lockBtn").textContent = "Zaključaj";
+  } else {
+    v.classList.add("zakljucano"); $("#lockTxt").textContent = "🔒 Katalog je zaključan. Ovde su pravila i opisi za svaki brend."; $("#lockBtn").textContent = "Otključaj za izmene";
+  }
+});
 $("#prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) posalji(); });
 $("#filterFmt").addEventListener("change", crtajGrid);
 $("#refreshBtn").addEventListener("click", () => { S.blobs = {}; povezi(); });
