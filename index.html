@@ -174,6 +174,8 @@ html,body{overflow-x:hidden}
         <div class="vid"><label>Dužina (okvirno)</label><select id="optLen">
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
           <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
+        <div class="vid"><label>Titlovi</label><select id="optTitl">
+          <option value="da" selected>Da, prate govor reč po reč</option><option value="ne">Bez titlova</option></select></div>
         <div><label>Kvalitet</label><select id="optKv">
           <option value="najbolji" selected>Najbolji (najrealnije)</option><option value="eko">Ekonomični (oko 4x jeftinije)</option></select></div>
         <div class="vid"><label>Pravi AI video</label><select id="optAi">
@@ -205,6 +207,7 @@ html,body{overflow-x:hidden}
         <button class="tab" data-v="kalendar">Kalendar</button>
         <button class="tab" data-v="katalog">Katalog</button>
       </nav>
+      <button class="iconbtn" id="stanjeBtn" title="Stanje naloga (klikni da upišeš uplatu)" style="font-size:12px;white-space:nowrap">💰 …</button>
       <button class="iconbtn" id="refreshBtn" title="Osveži">⟳</button>
       <button class="iconbtn" id="settingsBtn">Podešavanja</button>
     </div>
@@ -439,7 +442,7 @@ async function posalji() {
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
   const mod = $("#optPlanFirst").checked ? "plan" : "sve";
   const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
-                  duzina: $("#optLen").value, ai_video: $("#optAi").value, kvalitet: $("#optKv").value, zahtev, napomena: ""};
+                  duzina: $("#optLen").value, ai_video: $("#optAi").value, kvalitet: $("#optKv").value + ($("#optTitl").value === "ne" ? ",bez-titla" : ",sa-titlom"), zahtev, napomena: ""};
   $("#sendBtn").disabled = true;
   try {
     if (S.prilozi.length) {
@@ -473,8 +476,40 @@ async function ucitajPoslove() {
       if (f) { const m = JSON.parse(f.text); m._sha = f.sha; S.poslovi[d.name] = {...(S.poslovi[d.name] || {}), ...m}; }
     } catch (e) { /* preskoči */ }
   }));
-  crtajGrid(); crtajKalendar();
+  crtajGrid(); crtajKalendar(); osveziStanje();
 }
+// ---------- stanje naloga: fal (uplaćeno minus potrošeno po procenama) i ElevenLabs (iz poslednjeg posla) ----------
+async function osveziStanje() {
+  const uplata = +(localStorage.getItem("rs_fal_uplata") || 10);
+  const od = localStorage.getItem("rs_fal_od") || "";
+  let potroseno = 0, najnoviji = null;
+  for (const [id, m] of Object.entries(S.poslovi)) {
+    if (!m.procena || m.status !== "gotovo") continue;
+    if (od && (m.izmenjeno || m.napravljeno || "") < od) continue;
+    potroseno += (m.procena.usd || 0) - (m.procena.claude_usd || 0);
+    if (!najnoviji || (m.izmenjeno || "") > (S.poslovi[najnoviji].izmenjeno || "")) najnoviji = id;
+  }
+  const ostalo = uplata - potroseno;
+  let tekst = `fal ≈ ${ostalo.toFixed(2)} $`;
+  const b = $("#stanjeBtn");
+  if (najnoviji) {
+    try {
+      const f = await citaj(najnoviji + "/stanje.json", GRANA);
+      const el11 = f && JSON.parse(f.text).elevenlabs;
+      if (el11 && el11.character_limit) tekst += ` · glas ${Math.max(0, Math.round(100 - 100 * el11.character_count / el11.character_limit))}%`;
+    } catch (e) { /* nema još */ }
+  }
+  b.textContent = (ostalo < 2 ? "⚠️ " : "💰 ") + tekst;
+  b.style.color = ostalo < 2 ? "#b42318" : "";
+  b.title = `fal.ai: uplaćeno ${uplata} $, potrošeno oko ${potroseno.toFixed(2)} $ (procena). Klikni da upišeš novu uplatu.`;
+}
+$("#stanjeBtn").addEventListener("click", () => {
+  const v = prompt("Koliko dolara sada ima na fal.ai (pogledaj fal.ai/dashboard/billing)?", "10");
+  if (v === null || isNaN(+v)) return;
+  localStorage.setItem("rs_fal_uplata", String(+v));
+  localStorage.setItem("rs_fal_od", new Date().toISOString().slice(0, 19));
+  osveziStanje();
+});
 async function pratiAktivne() {
   for (const [id, od] of [...S.aktivni]) {
     try {
@@ -490,7 +525,7 @@ async function pratiAktivne() {
       if (m.status === "plan") poruka(`Plan je spreman: „${m.naslov || ""}“. Pogledaj i izmeni scene, tekst i opis, pa klikni Napravi.`, "bot", id);
       else if (m.status === "gotovo") poruka(`Gotovo! ${FMT_IME[m.format] || ""} „${m.naslov || ""}“ je spreman. Cena oko ${m.procena ? m.procena.rsd : "?"} din.`, "bot", id);
       else poruka("Nešto nije uspelo. Otvori objavu za detalje.", "bot", id);
-      crtajGrid(); crtajKalendar();
+      crtajGrid(); crtajKalendar(); osveziStanje();
       if (!S.izabran || S.izabran === id) otvori(id);
     } catch (e) { console.log(e); }
   }
@@ -575,6 +610,13 @@ async function otvori(id) {
     pv.append(el("h3", {text:"Kako ti se sviđa? Srba pamti i uči"}), kom, el("div", {class:"ocena"}, bD, bL));
     pv.append(el("div", {class:"row", style:"margin-top:8px"},
       el("button", {class:"btn", text:"⬇ Preuzmi sve (ZIP)", onclick: e => preuzmiSve(id, p, ta.value, e.target)})));
+    if (/\.mp4$/i.test(p.glavni || "")) {
+      const nas = el("textarea", {rows: 3, placeholder: "Šta se dešava dalje? Npr: pokaže flašicu izbliza i kaže cenu 1500 din. Ili: dodaje je drugu, oboje se smeju. Proizvod ostaje isti."});
+      pv.append(el("h3", {text: "➕ Nastavi video"}), nas,
+        el("div", {class: "small muted", text: "Srba nastavlja od poslednjeg kadra i dodaje novu scenu na kraj ovog videa."}),
+        el("div", {class: "row", style: "margin-top:8px"},
+          el("button", {class: "btn", text: "Nastavi video", onclick: e => nastaviVideo(id, nas.value.trim(), e.target)})));
+    }
     const nap = el("textarea", {rows: 3, placeholder:"Šta da promenim? Npr: glas energičniji, druga scena na terenu, kraći tekst na ekranu"});
     pv.append(el("h3", {text:"Nije kako treba?"}), nap, el("div", {class:"row", style:"margin-top:8px"},
       el("button", {class:"btn", text:"Promeni i napravi opet", onclick: e => ponovo(id, nap.value.trim(), e.target)}),
@@ -608,6 +650,19 @@ async function oceni(id, ocena, komentar, dugme) {
     toast(ocena === "dobro" ? "Zapamćeno: ovako treba." : "Zapamćeno: ovo više neće raditi.");
     crtajGrid(); otvori(id);
   } catch (e) { toast("Ocena nije sačuvana: " + e.message); dugme.disabled = false; }
+}
+async function nastaviVideo(id, napomena, dugme) {
+  if (!napomena) return toast("Napiši šta treba da se desi u nastavku.");
+  const P = S.plan || {};
+  dugme.disabled = true;
+  try {
+    await pokreni({id, mod: "nastavak", format: P.format || "reel", proizvod: P.proizvod || "tema",
+                   jezik: P.jezik || "sr", duzina: "auto", ai_video: "sve", zahtev: "", napomena});
+    S.aktivni.set(id, Date.now()); sacuvajLokalno();
+    S.poslovi[id] = {...S.poslovi[id], status: "u_toku"};
+    poruka(`Nastavljam video: „${napomena}“.`, "bot", id);
+    otvori(id);
+  } catch (e) { toast("Nije pošlo: " + e.message); dugme.disabled = false; }
 }
 async function ponovo(id, napomena, dugme) {
   const P = S.plan || {};
@@ -734,7 +789,10 @@ function crtajPlan(id) {
   const kvSel = el("select", {style: "max-width:260px"});
   [["najbolji", "Kvalitet: najbolji"], ["eko", "Kvalitet: ekonomični"]].forEach(([v, x]) => kvSel.append(el("option", {value: v, text: x})));
   kvSel.value = P.kvalitet || "najbolji"; kvSel.addEventListener("change", () => { P.kvalitet = kvSel.value; cena(); });
-  ed.append(el("div", {class:"row", style:"margin-top:14px"}, kvSel));
+  const tiSel = el("select", {style: "max-width:260px"});
+  [["da", "Titlovi: da, prate govor"], ["ne", "Bez titlova"]].forEach(([v, x]) => tiSel.append(el("option", {value: v, text: x})));
+  tiSel.value = P.titlovi === false ? "ne" : "da"; tiSel.addEventListener("change", () => { P.titlovi = tiSel.value === "da"; });
+  ed.append(el("div", {class:"row", style:"margin-top:14px"}, kvSel, video ? tiSel : null));
   ed.append(el("div", {class:"row", style:"margin-top:14px"},
     el("button", {class:"btn", id:"napraviBtn", text: gotov ? "Sačuvaj izmene i napravi ponovo" : "Napravi", onclick: () => napravi(id)}),
     el("button", {class:"btn sec", text:"Sačuvaj plan", onclick: () => sacuvajPlan(id).then(() => toast("Plan sačuvan."))})));
