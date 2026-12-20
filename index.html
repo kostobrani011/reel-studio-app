@@ -170,6 +170,8 @@ html,body{overflow-x:hidden}
         <div class="vid"><label>Dužina (okvirno)</label><select id="optLen">
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
           <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
+        <div><label>Kvalitet</label><select id="optKv">
+          <option value="najbolji" selected>Najbolji (najrealnije)</option><option value="eko">Ekonomični (oko 4x jeftinije)</option></select></div>
         <div class="vid"><label>Pravi AI video</label><select id="optAi">
           <option value="sve" selected>Sve scene (pravi video, najbolje)</option><option value="3">3 scene</option>
           <option value="2">2 scene</option><option value="1">1 scena</option><option value="0">Bez videa, samo slike (jeftino)</option></select></div>
@@ -264,7 +266,11 @@ html,body{overflow-x:hidden}
 (() => {
 "use strict";
 // ---------- konstante ----------
-const KURS = 110, CENA_SLIKE = 0.15, CENA_VIDEA_S = 0.112; // Nano Banana Pro, Kling 3 Pro
+const KURS = 110;
+// cene po nivou kvaliteta (USD): slika, sekunda videa, sekunda videa u kom osoba govori
+const CENE = {najbolji: {slika: 0.15, video: 0.112, govor: 0.15},  // Nano Banana Pro, Kling 3 Pro, Veo 3.1 Fast
+              eko: {slika: 0.04, video: 0.03, govor: 0.05}};       // Nano Banana, Veo 3.1 Lite 720p
+const cene = k => CENE[k] || CENE.najbolji;
 const WF = "studio.yml", GRANA = "rezultati";
 const FMT_IME = {reel:"Reel", story:"Story", post:"Objava", karusel:"Karusel"};
 const $ = s => document.querySelector(s);
@@ -353,7 +359,8 @@ function crtajPoruke() {
   }
   box.scrollTop = box.scrollHeight;
 }
-function procena(fmt, duzina, ai) {
+function procena(fmt, duzina, ai, kv) {
+  const C = cene(kv), CENA_SLIKE = C.slika, CENA_VIDEA_S = C.video;
   if (fmt === "post") return CENA_SLIKE;
   if (fmt === "karusel") return 4 * CENA_SLIKE;
   const sek = duzina === "auto" ? (fmt === "story" ? 12 : 25) : +duzina;
@@ -364,7 +371,7 @@ function procena(fmt, duzina, ai) {
 function osveziCenu() {
   const vid = S.fmt === "reel" || S.fmt === "story";
   document.querySelectorAll(".vid").forEach(e => e.classList.toggle("hidden", !vid));
-  const usd = procena(S.fmt, $("#optLen").value, $("#optAi").value);
+  const usd = procena(S.fmt, $("#optLen").value, $("#optAi").value, $("#optKv").value);
   $("#priceHint").textContent = `Procena: oko ${Math.round(usd * KURS)} din (${usd.toFixed(2)} $). Glas i muzika idu iz ElevenLabs paketa.`;
 }
 // ---- komplet: isti proizvod slikan sa 4 strane (spreda, levo, pozadi, desno) ----
@@ -428,7 +435,7 @@ async function posalji() {
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
   const mod = $("#optPlanFirst").checked ? "plan" : "sve";
   const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
-                  duzina: $("#optLen").value, ai_video: $("#optAi").value, zahtev, napomena: ""};
+                  duzina: $("#optLen").value, ai_video: $("#optAi").value, kvalitet: $("#optKv").value, zahtev, napomena: ""};
   $("#sendBtn").disabled = true;
   try {
     if (S.prilozi.length) {
@@ -720,14 +727,19 @@ function crtajPlan(id) {
   hs.addEventListener("input", () => P.hestegovi = hs.value.split(/\s+/).filter(Boolean));
   ed.append(el("h3", {text:"Opis objave"}), op, el("label", {class:"small", text:"Heštegovi"}), hs);
   const gotov = (S.poslovi[id] || {}).status === "gotovo";
+  const kvSel = el("select", {style: "max-width:260px"});
+  [["najbolji", "Kvalitet: najbolji"], ["eko", "Kvalitet: ekonomični"]].forEach(([v, x]) => kvSel.append(el("option", {value: v, text: x})));
+  kvSel.value = P.kvalitet || "najbolji"; kvSel.addEventListener("change", () => { P.kvalitet = kvSel.value; cena(); });
+  ed.append(el("div", {class:"row", style:"margin-top:14px"}, kvSel));
   ed.append(el("div", {class:"row", style:"margin-top:14px"},
     el("button", {class:"btn", id:"napraviBtn", text: gotov ? "Sačuvaj izmene i napravi ponovo" : "Napravi", onclick: () => napravi(id)}),
     el("button", {class:"btn sec", text:"Sačuvaj plan", onclick: () => sacuvajPlan(id).then(() => toast("Plan sačuvan."))})));
   cena();
   function cena() {
-    let usd = P.scene.length * CENA_SLIKE;
-    usd -= P.scene.filter(s => s.izvor === "original").length * CENA_SLIKE;
-    if (video) usd += P.scene.filter(s => s.ai_video).reduce((a, s) => a + Math.min(15, Math.max(3, Math.ceil(s.sekundi - 0.01))) * CENA_VIDEA_S, 0);
+    const C = cene(P.kvalitet), eko = P.kvalitet === "eko";
+    let usd = P.scene.filter(s => s.izvor !== "original").length * C.slika;
+    const dur = s => (s.govor || eko) ? [4, 6, 8].find(d => d >= s.sekundi - 0.01) || 8 : Math.min(15, Math.max(3, Math.ceil(s.sekundi - 0.01)));
+    if (video) usd += P.scene.filter(s => s.ai_video || s.govor).reduce((a, s) => a + dur(s) * (s.govor ? C.govor : C.video), 0);
     const c = $("#planCena"); if (c) c.textContent = `oko ${Math.round(usd * KURS)} din`;
     if (video) {
       const zbir = P.scene.reduce((a, s) => a + (+s.sekundi || 0), 0);
@@ -939,7 +951,7 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
 document.querySelectorAll("#mnav button").forEach(t => t.addEventListener("click", () => prikaziTab(t.dataset.m)));
 if (window.matchMedia("(max-width:900px)").matches) prikaziTab("chat");
 document.querySelectorAll("#fmtChips .chip").forEach(c => c.addEventListener("click", () => postaviFmt(c.dataset.f)));
-["#optLen", "#optAi"].forEach(s => $(s).addEventListener("change", osveziCenu));
+["#optLen", "#optAi", "#optKv"].forEach(s => $(s).addEventListener("change", osveziCenu));
 $("#sendBtn").addEventListener("click", posalji);
 function rastiPrompt() { const t = $("#prompt"); t.style.height = "auto"; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 120), window.innerHeight * 0.45) + "px"; }
 $("#prompt").addEventListener("input", rastiPrompt);
