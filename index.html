@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Studio</title>
+<style>
+:root{
+  --bg:#f4f1ea; --panel:#ffffff; --ink:#1d2321; --muted:#6b736f; --line:#e4dfd4;
+  --acc:#0f8a5f; --acc2:#14b37d; --acc-soft:#e3f4ec; --warn:#c2410c; --chat:#17201c;
+  --r:16px; --shadow:0 6px 24px rgba(20,30,25,.08);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{display:grid;grid-template-columns:380px 1fr;height:100vh}
+/* ---------- chat ---------- */
+.chat{background:#efe9dc;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.chat-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:#fff;font-weight:700}
+.chat-head b{display:block}.chat-head small{color:var(--muted)}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.msg.bot{background:var(--chat);color:#eef3f0;border-bottom-left-radius:4px;align-self:flex-start}
+.msg.me{background:var(--acc);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.msg time{display:block;font-size:11px;opacity:.6;margin-top:4px;text-align:right}
+.msg .lnk{color:#9ff0c9;text-decoration:underline;cursor:pointer}
+.composer{border-top:1px solid var(--line);padding:12px;background:#f6f2e9}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:13px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.opts label{font-size:12px;color:var(--muted)}
+select,input[type=text],input[type=number],input[type=password],input[type=date],textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:7px 9px}
+textarea{resize:vertical}
+.send-row{display:flex;gap:8px;align-items:flex-end}
+.send-row textarea{min-height:64px}
+.send{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:20px;flex:none}
+.send:disabled{opacity:.5;cursor:default}
+.price{font-size:12px;color:var(--muted);margin-top:6px}
+/* ---------- main ---------- */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topbar{margin:14px 18px 0;background:var(--panel);border-radius:999px;box-shadow:var(--shadow);display:flex;align-items:center;padding:8px 10px 8px 22px;gap:12px}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.5px;background:linear-gradient(90deg,var(--acc),#2563eb);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tabs{display:flex;gap:4px;background:#f1eee6;border-radius:999px;padding:4px;margin:0 auto}
+.tab{border:0;background:transparent;padding:7px 18px;border-radius:999px;color:var(--muted)}
+.tab.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.iconbtn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px}
+.view{flex:1;min-height:0;overflow:auto;padding:18px}
+.hidden{display:none!important}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.card{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#ece7dc;border:2px solid transparent;cursor:pointer}
+.tile.sel{border-color:var(--acc)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .badge{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:2px 8px;border-radius:999px}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:22px 8px 8px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:12px}
+.tile .spin{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:10px}
+.empty{color:var(--muted);text-align:center;padding:50px 20px}
+.phone{background:#111;border-radius:28px;padding:10px;aspect-ratio:9/16;display:grid;place-items:center;overflow:hidden}
+.phone video,.phone img{width:100%;height:100%;object-fit:contain;border-radius:20px;background:#000}
+.phone.feed{aspect-ratio:4/5}
+.thumbs{display:flex;gap:6px;overflow:auto;margin-top:8px}
+.thumbs img{height:64px;border-radius:8px;cursor:pointer;border:2px solid transparent}
+.thumbs img.on{border-color:var(--acc)}
+.btn{border:0;border-radius:12px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:var(--warn)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted)} .small{font-size:12px}
+h2{margin:0 0 10px;font-size:18px} h3{margin:14px 0 6px;font-size:15px}
+.scene{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;display:grid;grid-template-columns:70px 1fr;gap:10px}
+.scene img{width:70px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#ece7dc}
+.scene .f{display:grid;grid-template-columns:1fr 80px 110px;gap:6px;align-items:center}
+details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:6px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.cal .h{text-align:center;color:var(--muted);font-size:12px;font-weight:600}
+.day{background:#fbf9f4;border-radius:12px;min-height:96px;padding:6px;font-size:13px;border:1px solid transparent}
+.day.today{border-color:var(--acc)} .day.off{opacity:.35}
+.day .it{background:var(--acc-soft);color:#0b5e41;border-radius:6px;padding:2px 6px;margin-top:4px;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.photos{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.photos img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:grid;place-items:center;z-index:10}
+.modal .card{width:min(520px,92vw)}
+.status{font-size:12px;padding:2px 8px;border-radius:999px;background:#eee}
+.status.gotovo{background:var(--acc-soft);color:#0b5e41}.status.greska{background:#fde2d4;color:var(--warn)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#17201c;color:#fff;padding:10px 16px;border-radius:12px;z-index:20}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr;height:auto}
+  .chat{height:70vh}
+  .split{grid-template-columns:1fr}
+  .tabs{margin:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== CHAT ===== -->
+  <aside class="chat">
+    <div class="chat-head">
+      <div class="avatar">RS</div>
+      <div><b>Razgovaraj sa Studijom</b><small id="conn">Nije povezano</small></div>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div class="composer">
+      <div class="chips" id="fmtChips">
+        <button class="chip on" data-f="reel">Reel</button>
+        <button class="chip" data-f="story">Story</button>
+        <button class="chip" data-f="post">Objava</button>
+        <button class="chip" data-f="karusel">Karusel</button>
+      </div>
+      <div class="opts">
+        <div><label>Proizvod</label><select id="optProd"></select></div>
+        <div><label>Jezik</label><select id="optLang"><option value="sr">Srpski</option><option value="en">Engleski</option></select></div>
+        <div class="vid"><label>Dužina</label><select id="optLen">
+          <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
+          <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
+        <div class="vid"><label>Pravi AI video</label><select id="optAi">
+          <option value="0">Bez, samo slike u pokretu</option><option value="1">1 scena</option><option value="2">2 scene</option>
+          <option value="3">3 scene</option><option value="sve">Sve scene</option></select></div>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="small"><input type="checkbox" id="optPlanFirst" checked> Prvo mi pokaži plan da ga izmenim</label>
+      </div>
+      <div class="send-row">
+        <textarea id="prompt" placeholder="Npr: Reel za personalizovane kostobrane kao poklon za Božić, energično, za roditelje mladih fudbalera"></textarea>
+        <button class="send" id="sendBtn" title="Pošalji">↑</button>
+      </div>
+      <div class="price" id="priceHint"></div>
+    </div>
+  </aside>
+
+  <!-- ===== MAIN ===== -->
+  <main class="main">
+    <div class="topbar">
+      <span class="logo">Reel Studio</span>
+      <nav class="tabs">
+        <button class="tab on" data-v="objave">Objave</button>
+        <button class="tab" data-v="kalendar">Kalendar</button>
+        <button class="tab" data-v="katalog">Katalog</button>
+      </nav>
+      <button class="iconbtn" id="refreshBtn" title="Osveži">⟳</button>
+      <button class="iconbtn" id="settingsBtn">Podešavanja</button>
+    </div>
+
+    <section class="view" id="v-objave">
+      <div class="split">
+        <div>
+          <div class="card" id="editor" style="margin-bottom:18px"></div>
+          <div class="card"><div class="row" style="justify-content:space-between"><h2>Sve objave</h2>
+            <select id="filterFmt" style="width:auto"><option value="">Svi formati</option><option value="reel">Reel</option><option value="story">Story</option><option value="post">Objava</option><option value="karusel">Karusel</option></select></div>
+            <div class="grid" id="grid"></div></div>
+        </div>
+        <div class="card" id="preview"><div class="empty">Izaberi objavu da je vidiš ovde.</div></div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="v-kalendar">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h2 id="calTitle"></h2>
+          <div class="row"><button class="iconbtn" id="calPrev">‹</button><button class="iconbtn" id="calNext">›</button></div>
+        </div>
+        <div class="cal" id="cal"></div>
+        <p class="small muted">Datum objave biraš u pregledu objave („Zakaži za“). Automatsko objavljivanje na Instagram i Facebook dolazi u sledećoj fazi.</p>
+      </div>
+    </section>
+
+    <section class="view hidden" id="v-katalog">
+      <div class="card" style="margin-bottom:18px">
+        <h2>O biznisu</h2>
+        <p class="small muted">Važi za sve proizvode: ime brenda, ton, kako se poručuje.</p>
+        <textarea id="bizText" rows="5"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn" id="bizSave">Sačuvaj</button></div>
+      </div>
+      <div class="row" style="margin-bottom:12px"><input type="text" id="newProd" placeholder="Novi proizvod, npr. majice" style="max-width:300px"><button class="btn" id="addProd">Dodaj proizvod</button></div>
+      <div class="prods" id="prods"></div>
+    </section>
+  </main>
+</div>
+
+<div class="modal hidden" id="settings">
+  <div class="card">
+    <h2>Podešavanja</h2>
+    <p class="small muted">Aplikacija radi direktno sa tvojim GitHub repozitorijumom. Token se čuva samo u ovom pregledaču.</p>
+    <label class="small">Repozitorijum</label>
+    <input type="text" id="setRepo" placeholder="kostobrani011/reel-studio">
+    <label class="small" style="display:block;margin-top:8px">GitHub token (fine-grained)</label>
+    <input type="password" id="setToken" placeholder="github_pat_...">
+    <p class="small muted">Napravi ga na github.com → Settings → Developer settings → Fine-grained tokens. Repository access: samo reel-studio. Permissions: Actions = Read and write, Contents = Read and write.</p>
+    <div class="row"><button class="btn" id="setSave">Sačuvaj i poveži</button><button class="btn sec" id="setClose">Zatvori</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+// ---------- konstante ----------
+const KURS = 110, CENA_SLIKE = 0.0398, CENA_VIDEA_S = 0.03;
+const WF = "studio.yml", GRANA = "rezultati";
+const FMT_IME = {reel:"Reel", story:"Story", post:"Objava", karusel:"Karusel"};
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+};
+const toast = t => { const d = el("div", {class:"toast", text:t}); document.body.append(d); setTimeout(() => d.remove(), 3200); };
+const sada = () => new Date().toLocaleTimeString("sr-RS", {hour:"2-digit", minute:"2-digit"});
+
+// ---------- stanje ----------
+const S = {
+  repo: localStorage.getItem("rs_repo") || "kostobrani011/reel-studio",
+  token: localStorage.getItem("rs_token") || "",
+  fmt: "reel", poslovi: {}, izabran: null, plan: null, planSha: null,
+  proizvodi: [], blobs: {}, aktivni: new Map(Object.entries(JSON.parse(localStorage.getItem("rs_aktivni") || "{}"))),
+  poruke: JSON.parse(localStorage.getItem("rs_poruke") || "[]"),
+  cal: new Date(),
+};
+const sacuvajLokalno = () => {
+  localStorage.setItem("rs_aktivni", JSON.stringify(Object.fromEntries(S.aktivni)));
+  localStorage.setItem("rs_poruke", JSON.stringify(S.poruke.slice(-80)));
+};
+
+// ---------- GitHub API ----------
+async function gh(path, opts = {}) {
+  const r = await fetch("https://api.github.com" + path, {
+    ...opts,
+    headers: {"Authorization": "Bearer " + S.token, "X-GitHub-Api-Version": "2022-11-28",
+              "Accept": opts.accept || "application/vnd.github+json", ...(opts.body ? {"Content-Type":"application/json"} : {})},
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) { const t = await r.text(); throw new Error(r.status + " " + t.slice(0, 200)); }
+  if (opts.raw) return r.blob();
+  if (r.status === 204) return true;
+  return r.json();
+}
+const R = () => "/repos/" + S.repo;
+const b64 = s => { const b = new TextEncoder().encode(s); let x = ""; for (const c of b) x += String.fromCharCode(c); return btoa(x); };
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, "")), c => c.charCodeAt(0)));
+async function citaj(path, ref) {
+  const f = await gh(`${R()}/contents/${encodeURI(path)}${ref ? "?ref=" + ref : ""}`);
+  return f ? {text: unb64(f.content), sha: f.sha} : null;
+}
+async function lista(path, ref) {
+  const f = await gh(`${R()}/contents/${encodeURI(path)}${ref ? "?ref=" + ref : ""}`);
+  return Array.isArray(f) ? f : [];
+}
+async function upisi(path, contentB64, msg, branch, sha) {
+  const body = {message: msg, content: contentB64, ...(branch ? {branch} : {}), ...(sha ? {sha} : {})};
+  return gh(`${R()}/contents/${encodeURI(path)}`, {method: "PUT", body: JSON.stringify(body)});
+}
+async function blobUrl(path, ref) {
+  const k = ref + ":" + path;
+  if (!S.blobs[k]) S.blobs[k] = gh(`${R()}/contents/${encodeURI(path)}?ref=${ref}`, {accept: "application/vnd.github.raw", raw: true})
+    .then(b => b ? URL.createObjectURL(b) : "");
+  return S.blobs[k];
+}
+async function pokreni(inputs) {
+  return gh(`${R()}/actions/workflows/${WF}/dispatches`, {method: "POST", body: JSON.stringify({ref: "main", inputs})});
+}
+async function nadjiRun(id, od) {
+  const d = await gh(`${R()}/actions/workflows/${WF}/runs?per_page=30&event=workflow_dispatch`);
+  return (d && d.workflow_runs || []).find(r => (r.display_title || "").endsWith(" " + id) && Date.parse(r.created_at) >= od - 15000);
+}
+
+// ---------- chat ----------
+function poruka(tekst, ko = "bot", posao = null) {
+  S.poruke.push({tekst, ko, t: sada(), posao}); sacuvajLokalno(); crtajPoruke();
+}
+function crtajPoruke() {
+  const box = $("#msgs"); box.textContent = "";
+  if (!S.poruke.length) S.poruke.push({ko:"bot", t:sada(), tekst:"Zdravo! Napiši mi šta želiš da napravimo: Reel, Story, objavu ili karusel. Izaberi proizvod, jezik i dužinu, pa pošalji. Prvo ti pokažem plan, ti ga izmeniš, pa pravim."});
+  for (const p of S.poruke) {
+    const m = el("div", {class: "msg " + p.ko}, p.tekst);
+    if (p.posao) m.append(" ", el("span", {class:"lnk", text:"Otvori", onclick: () => otvori(p.posao)}));
+    m.append(el("time", {text: p.t}));
+    box.append(m);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+function procena(fmt, duzina, ai) {
+  if (fmt === "post") return CENA_SLIKE;
+  if (fmt === "karusel") return 4 * CENA_SLIKE;
+  const sek = duzina === "auto" ? (fmt === "story" ? 12 : 25) : +duzina;
+  const scena = Math.max(2, Math.round(sek / 4.5));
+  const n = ai === "sve" ? scena : Math.min(+ai, scena);
+  return scena * CENA_SLIKE + n * 6 * CENA_VIDEA_S + 0.02;
+}
+function osveziCenu() {
+  const vid = S.fmt === "reel" || S.fmt === "story";
+  document.querySelectorAll(".vid").forEach(e => e.classList.toggle("hidden", !vid));
+  const usd = procena(S.fmt, $("#optLen").value, $("#optAi").value);
+  $("#priceHint").textContent = `Procena: oko ${Math.round(usd * KURS)} din (${usd.toFixed(2)} $). Glas i muzika idu iz ElevenLabs paketa.`;
+}
+async function posalji() {
+  const zahtev = $("#prompt").value.trim();
+  if (!zahtev) return toast("Napiši šta želiš.");
+  if (!S.token) return otvoriPodesavanja();
+  const proizvod = $("#optProd").value;
+  if (!proizvod) return toast("Prvo dodaj proizvod u Katalogu.");
+  const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
+  const mod = $("#optPlanFirst").checked ? "plan" : "sve";
+  const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
+                  duzina: $("#optLen").value, ai_video: $("#optAi").value, zahtev};
+  $("#sendBtn").disabled = true;
+  try {
+    await pokreni(inputs);
+    poruka(zahtev, "me");
+    poruka(mod === "plan" ? "Pravim plan, traje oko pola minuta..." : `Pravim ${FMT_IME[S.fmt]}, traje nekoliko minuta...`);
+    S.poslovi[id] = {id, status: "u_toku", format: S.fmt, proizvod, zahtev, mod, naslov: zahtev.slice(0, 40)};
+    S.aktivni.set(id, Date.now()); sacuvajLokalno();
+    $("#prompt").value = "";
+    crtajGrid();
+  } catch (e) { poruka("Nije pošlo: " + e.message); }
+  finally { $("#sendBtn").disabled = false; }
+}
+
+// ---------- poslovi ----------
+async function ucitajPoslove() {
+  const dirs = await lista("", GRANA);
+  await Promise.all(dirs.filter(d => d.type === "dir").map(async d => {
+    try {
+      const f = await citaj(d.name + "/meta.json", GRANA);
+      if (f) { const m = JSON.parse(f.text); m._sha = f.sha; S.poslovi[d.name] = {...(S.poslovi[d.name] || {}), ...m}; }
+    } catch (e) { /* preskoči */ }
+  }));
+  crtajGrid(); crtajKalendar();
+}
+async function pratiAktivne() {
+  for (const [id, od] of [...S.aktivni]) {
+    try {
+      const run = await nadjiRun(id, od);
+      if (!run || run.status !== "completed") continue;
+      S.aktivni.delete(id); sacuvajLokalno();
+      const f = await citaj(id + "/meta.json", GRANA);
+      const m = f ? JSON.parse(f.text) : {id, status: "greska"};
+      if (f) m._sha = f.sha;
+      if (run.conclusion !== "success") { m.status = "greska"; m.log = run.html_url; }
+      S.poslovi[id] = {...(S.poslovi[id] || {}), ...m};
+      Object.keys(S.blobs).filter(k => k.includes(id + "/")).forEach(k => delete S.blobs[k]);
+      if (m.status === "plan") poruka(`Plan je spreman: „${m.naslov || ""}“. Pogledaj i izmeni scene, tekst i opis, pa klikni Napravi.`, "bot", id);
+      else if (m.status === "gotovo") poruka(`Gotovo! ${FMT_IME[m.format] || ""} „${m.naslov || ""}“ je spreman. Cena oko ${m.procena ? m.procena.rsd : "?"} din.`, "bot", id);
+      else poruka("Nešto nije uspelo. Otvori objavu za detalje.", "bot", id);
+      crtajGrid(); crtajKalendar();
+      if (!S.izabran || S.izabran === id) otvori(id);
+    } catch (e) { console.log(e); }
+  }
+}
+function crtajGrid() {
+  const g = $("#grid"); g.textContent = "";
+  const filt = $("#filterFmt").value;
+  const lista = Object.values(S.poslovi).filter(p => !filt || p.format === filt)
+    .sort((a, b) => (b.id || "").localeCompare(a.id || ""));
+  if (!lista.length) { g.append(el("div", {class:"empty", text:"Još nema objava. Napiši prvi zahtev levo."})); return; }
+  for (const p of lista) {
+    const t = el("div", {class: "tile" + (S.izabran === p.id ? " sel" : ""), onclick: () => otvori(p.id)});
+    if ((p.format === "post" || p.format === "karusel")) t.style.aspectRatio = "4/5";
+    const st = S.aktivni.has(p.id) ? "u_toku" : p.status;
+    if (st === "gotovo" && p.slicica) {
+      const img = el("img", {alt: ""}); t.append(img);
+      blobUrl(`${p.id}/${p.slicica}`, GRANA).then(u => { img.src = u; });
+    } else {
+      t.append(el("div", {class:"spin", text: st === "u_toku" ? "Radim..." : st === "plan" ? "Plan čeka tvoju potvrdu" : st === "greska" ? "Greška" : ""}));
+    }
+    t.append(el("span", {class:"badge", text: FMT_IME[p.format] || ""}));
+    t.append(el("div", {class:"cap", text: p.naslov || p.zahtev || ""}));
+    g.append(t);
+  }
+}
+
+// ---------- pregled i plan ----------
+async function otvori(id) {
+  S.izabran = id; crtajGrid(); prikaziTab("objave");
+  const p = S.poslovi[id] || {id};
+  const pv = $("#preview"); pv.textContent = "";
+  pv.append(el("div", {class:"row", style:"justify-content:space-between"},
+    el("h2", {text: p.naslov || "Objava"}), el("span", {class:"status " + (p.status || ""), text: S.aktivni.has(id) ? "u toku" : (p.status || "")})));
+  if (p.zahtev) pv.append(el("p", {class:"small muted", text: p.zahtev}));
+  if (S.aktivni.has(id)) { pv.append(el("div", {class:"empty", text:"Radim na ovome. Osvežava se samo."})); $("#editor").textContent = ""; return; }
+  if (p.status === "greska") {
+    pv.append(el("p", {text: "Izrada nije uspela."}));
+    if (p.log) pv.append(el("a", {href: p.log, target:"_blank", rel:"noopener", text:"Pogledaj detalje na GitHub-u"}));
+  }
+  if (p.status === "gotovo" && p.glavni) {
+    const vid = /\.mp4$/.test(p.glavni);
+    const box = el("div", {class: "phone" + (vid ? "" : " feed")});
+    pv.append(box);
+    if (vid) {
+      const v = el("video", {controls: true, playsinline: true}); box.append(v);
+      blobUrl(`${id}/${p.glavni}`, GRANA).then(u => { v.src = u; });
+    } else {
+      const img = el("img", {alt:""}); box.append(img);
+      const th = el("div", {class:"thumbs"}); pv.append(th);
+      (p.fajlovi || []).forEach((f, i) => {
+        const t = el("img", {alt:"", class: i ? "" : "on"}); th.append(t);
+        blobUrl(`${id}/${f}`, GRANA).then(u => { t.src = u; if (!i) img.src = u; });
+        t.addEventListener("click", () => { th.querySelectorAll("img").forEach(x => x.classList.remove("on")); t.classList.add("on"); img.src = t.src; });
+      });
+    }
+    const opis = await citaj(id + "/opis_objave.txt", GRANA);
+    pv.append(el("h3", {text:"Opis objave"}));
+    const ta = el("textarea", {rows: 6}); ta.value = opis ? opis.text : ""; pv.append(ta);
+    const dl = el("div", {class:"row", style:"margin-top:8px"});
+    dl.append(el("button", {class:"btn sec", text:"Kopiraj opis", onclick: () => { navigator.clipboard.writeText(ta.value); toast("Opis kopiran."); }}));
+    for (const f of (p.fajlovi || [])) {
+      dl.append(el("button", {class:"btn sec", text: "⬇ " + f, onclick: async () => {
+        const u = await blobUrl(`${id}/${f}`, GRANA); const a = el("a", {href: u, download: `${id}-${f}`}); document.body.append(a); a.click(); a.remove(); }}));
+    }
+    pv.append(dl);
+    pv.append(el("p", {class:"small muted", text: `Cena oko ${p.procena ? p.procena.rsd : "?"} din${p.trajanje ? ", trajanje " + p.trajanje + " s" : ""}${p.verzija ? ", verzija " + p.verzija : ""}.`}));
+  }
+  // zakazivanje
+  const dat = el("input", {type:"date"}); dat.value = p.datum || "";
+  pv.append(el("h3", {text:"Zakaži za"}), el("div", {class:"row"}, dat,
+    el("button", {class:"btn sec", text:"Sačuvaj datum", onclick: () => sacuvajMeta(id, {datum: dat.value})})));
+  pv.append(el("div", {class:"row", style:"margin-top:12px"},
+    el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }})));
+  await ucitajPlan(id);
+}
+async function sacuvajMeta(id, izmene) {
+  try {
+    const f = await citaj(id + "/meta.json", GRANA);
+    const m = {...JSON.parse(f.text), ...izmene};
+    await upisi(id + "/meta.json", b64(JSON.stringify(m, null, 2)), `${id}: izmena`, GRANA, f.sha);
+    S.poslovi[id] = {...S.poslovi[id], ...m}; crtajKalendar(); toast("Sačuvano.");
+  } catch (e) { toast("Nije sačuvano: " + e.message); }
+}
+async function ucitajPlan(id) {
+  const ed = $("#editor"); ed.textContent = "";
+  const f = await citaj(id + "/plan.json", GRANA);
+  if (!f) return;
+  S.plan = JSON.parse(f.text); S.planSha = f.sha;
+  if ((S.poslovi[id] || {}).status === "gotovo") {
+    ed.append(el("div", {class:"row", style:"justify-content:space-between"},
+      el("div", {}, el("h2", {text: "Plan: " + (S.plan.naslov || "")}), el("div", {class:"small muted", text: "Hoćeš drugačiji tekst, glas, scene ili dužinu? Izmeni plan i napravi novu verziju."})),
+      el("button", {class:"btn", text:"Izmeni plan", onclick: () => crtajPlan(id)})));
+  } else crtajPlan(id);
+}
+function crtajPlan(id) {
+  const P = S.plan, ed = $("#editor"); ed.textContent = "";
+  const video = P.format === "reel" || P.format === "story";
+  ed.append(el("div", {class:"row", style:"justify-content:space-between"},
+    el("h2", {text: "Plan: " + (P.naslov || "")}), el("span", {class:"small muted", id:"planCena"})));
+  const nas = el("input", {type:"text"}); nas.value = P.naslov || ""; nas.addEventListener("input", () => P.naslov = nas.value);
+  ed.append(el("label", {class:"small", text:"Naziv"}), nas);
+  ed.append(el("h3", {text: video ? "Scene" : "Slike"}));
+  const fotke = (S.proizvodi.find(x => x.ime === P.proizvod) || {}).fotke || [];
+  P.scene.forEach((s, i) => {
+    const img = el("img", {alt:""});
+    const fp = fotke[s.foto]; if (fp) blobUrl(fp, "main").then(u => img.src = u);
+    const tekst = el("input", {type:"text", placeholder:"Tekst na ekranu"}); tekst.value = s.tekst_na_ekranu || "";
+    tekst.addEventListener("input", () => s.tekst_na_ekranu = tekst.value);
+    const sek = el("input", {type:"number", min: 2, max: 12, step: 0.5, title:"Sekundi"}); sek.value = s.sekundi;
+    sek.addEventListener("input", () => { s.sekundi = +sek.value; cena(); });
+    const ai = el("label", {class:"small"}, el("input", {type:"checkbox"}), " AI video");
+    ai.firstChild.checked = !!s.ai_video; ai.firstChild.addEventListener("change", e => { s.ai_video = e.target.checked; cena(); });
+    const foto = el("select", {}); fotke.forEach((_, k) => foto.append(el("option", {value: k, text: "Fotka " + (k + 1)})));
+    foto.value = s.foto; foto.addEventListener("change", () => { s.foto = +foto.value; blobUrl(fotke[s.foto], "main").then(u => img.src = u); });
+    const sp = el("textarea", {rows: 2}); sp.value = s.slika_prompt || ""; sp.addEventListener("input", () => s.slika_prompt = sp.value);
+    const pp = el("textarea", {rows: 2}); pp.value = s.pokret_prompt || ""; pp.addEventListener("input", () => s.pokret_prompt = pp.value);
+    const ukl = el("button", {class:"btn sec", text:"Ukloni", onclick: () => { P.scene.splice(i, 1); crtajPlan(id); }});
+    const gore = el("button", {class:"btn sec", text:"↑", disabled: i === 0, onclick: () => { [P.scene[i-1], P.scene[i]] = [P.scene[i], P.scene[i-1]]; crtajPlan(id); }});
+    ed.append(el("div", {class:"scene"}, img, el("div", {},
+      el("div", {class: "small muted", text: (video ? "Scena " : "Slika ") + (i + 1)}),
+      el("div", {class:"f"}, tekst, video ? sek : el("span"), video ? ai : el("span")),
+      el("details", {}, el("summary", {text:"Napredno: šta se vidi i pokret"}),
+        el("label", {class:"small", text:"Fotografija proizvoda"}), foto,
+        el("label", {class:"small", text:"Šta se vidi na slici (engleski, za AI)"}), sp,
+        video ? el("label", {class:"small", text:"Pokret kamere (engleski, za AI video)"}) : null, video ? pp : null),
+      el("div", {class:"row", style:"margin-top:6px"}, gore, ukl))));
+  });
+  ed.append(el("button", {class:"btn sec", text: video ? "+ Dodaj scenu" : "+ Dodaj sliku", onclick: () => {
+    const z = P.scene[P.scene.length - 1] || {foto: 0, slika_prompt: "", pokret_prompt: "", sekundi: 4};
+    P.scene.push({...z, tekst_na_ekranu: "", ai_video: false}); crtajPlan(id); }}));
+  if (video) {
+    const g = el("textarea", {rows: 4}); g.value = P.glas || ""; g.addEventListener("input", () => { P.glas = g.value; cena(); });
+    const mz = el("input", {type:"text"}); mz.value = P.muzika_prompt || ""; mz.addEventListener("input", () => P.muzika_prompt = mz.value);
+    ed.append(el("h3", {text:"Tekst za glas"}), g, el("div", {class:"small muted", id:"glasInfo"}),
+              el("h3", {text:"Muzika (opis na engleskom, prazno = bez muzike)"}), mz);
+  }
+  const op = el("textarea", {rows: 4}); op.value = P.opis || ""; op.addEventListener("input", () => P.opis = op.value);
+  const hs = el("input", {type:"text"}); hs.value = (P.hestegovi || []).join(" ");
+  hs.addEventListener("input", () => P.hestegovi = hs.value.split(/\s+/).filter(Boolean));
+  ed.append(el("h3", {text:"Opis objave"}), op, el("label", {class:"small", text:"Heštegovi"}), hs);
+  const gotov = (S.poslovi[id] || {}).status === "gotovo";
+  ed.append(el("div", {class:"row", style:"margin-top:14px"},
+    el("button", {class:"btn", id:"napraviBtn", text: gotov ? "Sačuvaj izmene i napravi ponovo" : "Napravi", onclick: () => napravi(id)}),
+    el("button", {class:"btn sec", text:"Sačuvaj plan", onclick: () => sacuvajPlan(id).then(() => toast("Plan sačuvan."))})));
+  cena();
+  function cena() {
+    let usd = P.scene.length * CENA_SLIKE;
+    if (video) usd += P.scene.filter(s => s.ai_video).reduce((a, s) => a + [4, 6, 8].find(d => d >= s.sekundi - 0.01 || d === 8) * CENA_VIDEA_S, 0);
+    const c = $("#planCena"); if (c) c.textContent = `oko ${Math.round(usd * KURS)} din`;
+    if (video) {
+      const zbir = P.scene.reduce((a, s) => a + (+s.sekundi || 0), 0);
+      const reci = (P.glas || "").trim().split(/\s+/).filter(Boolean).length;
+      const gi = $("#glasInfo"); if (gi) gi.textContent = `${reci} reči, oko ${Math.round(reci / 2.3)} s govora. Scene ukupno ${zbir.toFixed(1)} s. Ako je govor duži, scene se same produže.`;
+    }
+  }
+}
+async function sacuvajPlan(id) {
+  const f = await citaj(id + "/plan.json", GRANA);
+  const r = await upisi(id + "/plan.json", b64(JSON.stringify(S.plan, null, 2)), `${id}: izmena plana`, GRANA, f && f.sha);
+  S.planSha = r.content.sha;
+}
+async function napravi(id) {
+  const b = $("#napraviBtn"); b.disabled = true;
+  try {
+    await sacuvajPlan(id);
+    await pokreni({id, mod: "izrada", format: S.plan.format, proizvod: S.plan.proizvod, jezik: S.plan.jezik || "sr",
+                   duzina: "auto", ai_video: "0", zahtev: ""});
+    S.aktivni.set(id, Date.now()); sacuvajLokalno();
+    S.poslovi[id] = {...S.poslovi[id], status: "u_toku"};
+    poruka(`Pravim „${S.plan.naslov || ""}“ po tvom planu. Javim kad bude gotovo.`, "bot", id);
+    otvori(id);
+  } catch (e) { toast("Nije pošlo: " + e.message); b.disabled = false; }
+}
+
+// ---------- kalendar ----------
+function crtajKalendar() {
+  const d = S.cal, god = d.getFullYear(), mes = d.getMonth();
+  $("#calTitle").textContent = d.toLocaleDateString("sr-Latn-RS", {month:"long", year:"numeric"});
+  const c = $("#cal"); c.textContent = "";
+  ["Pon","Uto","Sre","Čet","Pet","Sub","Ned"].forEach(h => c.append(el("div", {class:"h", text:h})));
+  const prvi = new Date(god, mes, 1), pomak = (prvi.getDay() + 6) % 7;
+  const dana = new Date(god, mes + 1, 0).getDate(), danas = new Date().toISOString().slice(0, 10);
+  for (let i = 0; i < pomak; i++) c.append(el("div", {class:"day off"}));
+  for (let dan = 1; dan <= dana; dan++) {
+    const iso = `${god}-${String(mes + 1).padStart(2, "0")}-${String(dan).padStart(2, "0")}`;
+    const box = el("div", {class: "day" + (iso === danas ? " today" : "")}, el("b", {text: String(dan)}));
+    Object.values(S.poslovi).filter(p => p.datum === iso).forEach(p =>
+      box.append(el("div", {class:"it", text: (FMT_IME[p.format] || "") + ": " + (p.naslov || ""), onclick: () => otvori(p.id)})));
+    c.append(box);
+  }
+}
+
+// ---------- katalog ----------
+async function ucitajKatalog() {
+  const dirs = (await lista("katalog", "main")).filter(d => d.type === "dir");
+  S.proizvodi = await Promise.all(dirs.map(async d => {
+    const sl = (await lista(`katalog/${d.name}/slike`, "main")).filter(f => /\.(jpe?g|png|webp)$/i.test(f.name));
+    return {ime: d.name, fotke: sl.map(f => f.path)};
+  }));
+  const sel = $("#optProd"), staro = sel.value; sel.textContent = "";
+  S.proizvodi.forEach(p => sel.append(el("option", {value: p.ime, text: p.ime})));
+  if (staro) sel.value = staro;
+  const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : "";
+  crtajKatalog();
+}
+function crtajKatalog() {
+  const box = $("#prods"); box.textContent = "";
+  for (const p of S.proizvodi) {
+    const ta = el("textarea", {rows: 6, placeholder:"Opis proizvoda: šta je, za koga, prednosti, cena, kako se poručuje"});
+    citaj(`katalog/${p.ime}/opis.md`, "main").then(f => { if (f) ta.value = f.text; });
+    const ph = el("div", {class:"photos"});
+    p.fotke.forEach(fp => { const i = el("img", {alt:""}); ph.append(i); blobUrl(fp, "main").then(u => i.src = u); });
+    const file = el("input", {type:"file", accept:"image/*", multiple: true});
+    file.addEventListener("change", () => otpremi(p.ime, file.files));
+    box.append(el("div", {class:"card"},
+      el("h2", {text: p.ime}),
+      el("div", {class:"small muted", text: `${p.fotke.length} fotografija`}), ph,
+      el("label", {class:"small", text:"Dodaj fotografije"}), file,
+      el("h3", {text:"Opis"}), ta,
+      el("div", {class:"row", style:"margin-top:8px"}, el("button", {class:"btn", text:"Sačuvaj opis", onclick: () => sacuvajTekst(`katalog/${p.ime}/opis.md`, ta.value)}))));
+  }
+}
+async function sacuvajTekst(path, tekst) {
+  try { const f = await citaj(path, "main"); await upisi(path, b64(tekst), "Izmena: " + path, "main", f && f.sha); toast("Sačuvano."); }
+  catch (e) { toast("Nije sačuvano: " + e.message); }
+}
+async function otpremi(proizvod, files) {
+  for (const f of files) {
+    const buf = new Uint8Array(await smanji(f));
+    let x = ""; for (let i = 0; i < buf.length; i += 0x8000) x += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    const ime = f.name.replace(/[^A-Za-z0-9._-]/g, "_").replace(/\.[^.]+$/, "") + ".jpg";
+    try { await upisi(`katalog/${proizvod}/slike/${Date.now()}-${ime}`, btoa(x), "Nova fotografija: " + ime, "main"); }
+    catch (e) { toast("Nije otpremljeno: " + e.message); }
+  }
+  toast("Fotografije dodate."); ucitajKatalog();
+}
+function smanji(file) { // na najviše 2000 px, jpg, da repo ostane mali
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b.arrayBuffer().then(res), "image/jpeg", 0.9);
+    };
+    img.onerror = rej; img.src = URL.createObjectURL(file);
+  });
+}
+async function dodajProizvod() {
+  const ime = $("#newProd").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "dj").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!ime) return;
+  await upisi(`katalog/${ime}/opis.md`, b64(`# ${$("#newProd").value.trim()}\n(Opiši proizvod: šta je, za koga, prednosti, cena.)\n`), "Novi proizvod: " + ime, "main");
+  $("#newProd").value = ""; toast("Proizvod dodat. Dodaj fotografije."); ucitajKatalog();
+}
+
+// ---------- tabovi, podešavanja ----------
+function prikaziTab(v) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.v === v));
+  document.querySelectorAll(".view").forEach(s => s.classList.toggle("hidden", s.id !== "v-" + v));
+}
+function postaviFmt(f) {
+  S.fmt = f; document.querySelectorAll("#fmtChips .chip").forEach(c => c.classList.toggle("on", c.dataset.f === f)); osveziCenu();
+}
+function otvoriPodesavanja() { $("#setRepo").value = S.repo; $("#setToken").value = S.token; $("#settings").classList.remove("hidden"); }
+async function povezi() {
+  if (!S.token) { $("#conn").textContent = "Nije povezano"; otvoriPodesavanja(); return; }
+  try {
+    const r = await gh(R());
+    if (!r) throw new Error("repozitorijum nije nađen");
+    $("#conn").textContent = "Povezano: " + S.repo;
+    await ucitajKatalog(); await ucitajPoslove(); pratiAktivne();
+  } catch (e) { $("#conn").textContent = "Greška: " + e.message; }
+}
+
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => prikaziTab(t.dataset.v)));
+document.querySelectorAll("#fmtChips .chip").forEach(c => c.addEventListener("click", () => postaviFmt(c.dataset.f)));
+["#optLen", "#optAi"].forEach(s => $(s).addEventListener("change", osveziCenu));
+$("#sendBtn").addEventListener("click", posalji);
+$("#prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) posalji(); });
+$("#filterFmt").addEventListener("change", crtajGrid);
+$("#refreshBtn").addEventListener("click", () => { S.blobs = {}; povezi(); });
+$("#settingsBtn").addEventListener("click", otvoriPodesavanja);
+$("#setClose").addEventListener("click", () => $("#settings").classList.add("hidden"));
+$("#setSave").addEventListener("click", () => {
+  S.repo = $("#setRepo").value.trim() || S.repo; S.token = $("#setToken").value.trim();
+  localStorage.setItem("rs_repo", S.repo); localStorage.setItem("rs_token", S.token);
+  $("#settings").classList.add("hidden"); povezi();
+});
+$("#calPrev").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() - 1, 1); crtajKalendar(); });
+$("#calNext").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + 1, 1); crtajKalendar(); });
+$("#bizSave").addEventListener("click", () => sacuvajTekst("katalog/biznis.md", $("#bizText").value));
+$("#addProd").addEventListener("click", dodajProizvod);
+
+crtajPoruke(); osveziCenu(); crtajKalendar(); povezi();
+setInterval(() => { if (S.token && S.aktivni.size) pratiAktivne(); }, 10000);
+})();
+</script>
+</body>
+</html>
