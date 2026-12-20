@@ -59,6 +59,11 @@ textarea{resize:vertical}
 .ocena button.on.lose{border-color:var(--warn);background:#fde2d4}
 .lock{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff7e0;border:1px solid #f0d890;border-radius:12px;padding:10px 14px;margin-bottom:14px}
 .zakljucano .card input,.zakljucano .card select,.zakljucano #newProd{pointer-events:none;background:#f7f5ef;color:#555}
+.zakljucano .card.slobodno .btn{display:inline-flex!important}
+.zakljucano .card.slobodno input,.zakljucano .card.slobodno select{pointer-events:auto;background:#fff;color:inherit}
+.pravilo{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid #e3ded2;border-radius:10px;margin:6px 0;background:#fff}
+.pravilo span{flex:1}.pravilo small{color:#777;white-space:nowrap}
+.pravilo button{border:0;background:#f3e9e7;color:#b42318;border-radius:8px;padding:4px 10px;cursor:pointer}
 .zakljucano .card textarea{background:#f7f5ef;color:#333;resize:none;overflow:hidden}
 .photos.mala img{width:40px!important;height:40px!important;opacity:.75}
 .zakljucano .card .btn,.zakljucano .card .filebtn,.zakljucano #addProd,.zakljucano #newProd{display:none!important}
@@ -243,6 +248,14 @@ html,body{overflow-x:hidden}
         <p class="small muted">Važe za sve brendove (ton, šta se ne izmišlja). Ime brenda, logo i poručivanje pišu se posebno kod svakog brenda ispod, i brendovi se nikad ne mešaju.</p>
         <textarea id="bizText" rows="5"></textarea>
         <div class="row" style="margin-top:8px"><button class="btn" id="bizSave">Sačuvaj</button></div>
+      </div>
+      <div class="card slobodno" style="margin-bottom:18px">
+        <h2>🧠 Naučena pravila</h2>
+        <p class="small muted">Srba ih poštuje u svakom novom planu. Nastaju kad oceniš nešto sa 👎 i napišeš šta ne valja, a možeš ih dodati i ovde. Ovaj deo nije zaključan.</p>
+        <div id="pravilaLista"></div>
+        <div class="row" style="margin-top:8px"><input type="text" id="novoPravilo" placeholder="Npr: nikad ne stavljaj štampu na voće" style="flex:1;min-width:200px">
+          <select id="novoPraviloBrend" style="max-width:220px"></select>
+          <button class="btn" id="dodajPravilo" type="button">Dodaj pravilo</button></div>
       </div>
       <div class="row" style="margin-bottom:12px"><input type="text" id="newProd" placeholder="Novi proizvod, npr. majice" style="max-width:300px"><button class="btn" id="addProd">Dodaj proizvod</button></div>
       <div class="prods" id="prods"></div>
@@ -607,7 +620,10 @@ async function otvori(id) {
     const bL = el("button", {class: "lose" + (p.ocena === "lose" ? " on" : ""), text: "👎 Loše"});
     bD.addEventListener("click", () => oceni(id, "dobro", kom.value, bD));
     bL.addEventListener("click", () => oceni(id, "lose", kom.value, bL));
-    pv.append(el("h3", {text:"Kako ti se sviđa? Srba pamti i uči"}), kom, el("div", {class:"ocena"}, bD, bL));
+    const svuda = el("input", {type: "checkbox", id: "praviloSvuda"}); svuda.checked = true;
+    pv.append(el("h3", {text:"Kako ti se sviđa? Srba pamti i uči"}), kom,
+      el("label", {class: "small", style: "display:block;margin:4px 0"}, svuda, document.createTextNode(" Kod 👎 komentar postaje trajno pravilo za sve brendove")),
+      el("div", {class:"ocena"}, bD, bL));
     pv.append(el("div", {class:"row", style:"margin-top:8px"},
       el("button", {class:"btn", text:"⬇ Preuzmi sve (ZIP)", onclick: e => preuzmiSve(id, p, ta.value, e.target)})));
     if (/\.mp4$/i.test(p.glavni || "")) {
@@ -631,6 +647,41 @@ async function otvori(id) {
     el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }})));
   await ucitajPlan(id);
 }
+// ---------- trajna pravila (iz 👎 ocena ili ručno) ----------
+const PRAVILA_PUT = "_ucenje/pravila.json";
+async function citajPravila() {
+  const f = await citaj(PRAVILA_PUT, GRANA);
+  return {lista: f ? JSON.parse(f.text) : [], sha: f && f.sha};
+}
+async function dodajPravilo(tekst, brend, posao) {
+  tekst = (tekst || "").trim();
+  if (!tekst) return;
+  const {lista, sha} = await citajPravila();
+  if (lista.some(x => x.tekst.toLowerCase() === tekst.toLowerCase() && x.brend === brend)) return;
+  lista.push({id: Date.now().toString(36), tekst, brend, datum: new Date().toISOString().slice(0, 10), posao: posao || ""});
+  await upisi(PRAVILA_PUT, b64(JSON.stringify(lista, null, 2)), "Novo pravilo: " + tekst.slice(0, 60), GRANA, sha);
+}
+async function crtajPravila() {
+  const box = $("#pravilaLista"); if (!box) return;
+  const sel = $("#novoPraviloBrend"); const staro = sel.value; sel.textContent = "";
+  sel.append(el("option", {value: "sve", text: "Važi za sve brendove"}));
+  S.proizvodi.forEach(p => sel.append(el("option", {value: p.ime, text: "Samo: " + (IMENA[p.ime] || p.ime)})));
+  sel.append(el("option", {value: "univerzalni", text: "Samo: Univerzalno"}));
+  if (staro) sel.value = staro;
+  let lista = [];
+  try { lista = (await citajPravila()).lista; } catch (e) {}
+  box.textContent = "";
+  if (!lista.length) box.append(el("p", {class: "small muted", text: "Još nema pravila."}));
+  lista.forEach(x => box.append(el("div", {class: "pravilo"},
+    el("span", {text: x.tekst}),
+    el("small", {text: x.brend === "sve" ? "svi brendovi" : (IMENA[x.brend] || x.brend)}),
+    el("button", {type: "button", text: "Obriši", onclick: async () => {
+      if (!confirm(`Obrisati pravilo „${x.tekst}“?`)) return;
+      const cur = await citajPravila();
+      await upisi(PRAVILA_PUT, b64(JSON.stringify(cur.lista.filter(y => y.id !== x.id), null, 2)), "Obrisano pravilo", GRANA, cur.sha);
+      toast("Pravilo obrisano."); crtajPravila();
+    }}))));
+}
 async function oceni(id, ocena, komentar, dugme) {
   dugme.disabled = true;
   try {
@@ -647,7 +698,11 @@ async function oceni(id, ocena, komentar, dugme) {
     if (i >= 0) lista[i] = stavka; else lista.push(stavka);
     await upisi(put, b64(JSON.stringify(lista.slice(-60), null, 2)), `Ocena ${id}: ${ocena}`, GRANA, f && f.sha);
     await sacuvajMeta(id, {ocena, ocena_komentar: komentar.trim()});
-    toast(ocena === "dobro" ? "Zapamćeno: ovako treba." : "Zapamćeno: ovo više neće raditi.");
+    if (ocena === "lose" && komentar.trim()) {
+      const sveB = $("#praviloSvuda");
+      await dodajPravilo(komentar, sveB && !sveB.checked ? brend : "sve", id);
+      toast("Zapamćeno kao trajno pravilo (Katalog → Naučena pravila).");
+    } else toast(ocena === "dobro" ? "Zapamćeno: ovako treba." : "Zapamćeno: ovo više neće raditi. Napiši i šta ne valja, pa postaje trajno pravilo.");
     crtajGrid(); otvori(id);
   } catch (e) { toast("Ocena nije sačuvana: " + e.message); dugme.disabled = false; }
 }
@@ -865,6 +920,7 @@ async function ucitajKatalog() {
   sel.append(el("option", {value: "univerzalni", text: "🧪 Univerzalno: bilo šta sa moje slike"}));
   sel.append(el("option", {value: "tema", text: "Bez proizvoda: video na temu"}));
   if (staro) sel.value = staro;
+  crtajPravila();
   const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : ""; zakljucaj();
   crtajKatalog();
 }
@@ -1053,6 +1109,11 @@ $("#setSave").addEventListener("click", () => {
 });
 $("#calPrev").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() - 1, 1); crtajKalendar(); });
 $("#calNext").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + 1, 1); crtajKalendar(); });
+$("#dodajPravilo").addEventListener("click", async () => {
+  const v = $("#novoPravilo").value.trim(); if (!v) return toast("Napiši pravilo.");
+  try { await dodajPravilo(v, $("#novoPraviloBrend").value, ""); $("#novoPravilo").value = ""; toast("Pravilo dodato."); crtajPravila(); }
+  catch (e) { toast("Nije sačuvano: " + e.message); }
+});
 $("#bizSave").addEventListener("click", () => sacuvajTekst("katalog/biznis.md", $("#bizText").value));
 $("#addProd").addEventListener("click", dodajProizvod);
 
