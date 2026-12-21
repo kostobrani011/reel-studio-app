@@ -555,6 +555,13 @@ async function obavesti(naslov, tekst, greska) {
   const z = await zvukCitaj().catch(() => null);
   if (z && z.blob && !greska) {
     const a = new Audio(URL.createObjectURL(z.blob));
+    const stani = () => { a.pause(); ["click", "touchstart", "keydown", "focus"].forEach(d => window.removeEventListener(d, stani, true)); document.removeEventListener("visibilitychange", vidljivo); };
+    const vidljivo = () => { if (!document.hidden) stani(); };
+    setTimeout(() => {  // prvi dodir ili povratak na Srbu gasi zvuk
+      ["click", "touchstart", "keydown", "focus"].forEach(d => window.addEventListener(d, stani, true));
+      document.addEventListener("visibilitychange", vidljivo);
+    }, 400);
+    setTimeout(stani, 20000);  // najduže 20 s
     a.play().catch(() => dinDon(greska));
   } else dinDon(greska);
   if (navigator.vibrate) navigator.vibrate(greska ? [300] : [120, 80, 120]);
