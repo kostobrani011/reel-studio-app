@@ -276,8 +276,8 @@ html,body{overflow-x:hidden}
 // ---------- konstante ----------
 const KURS = 110;
 // cene po nivou kvaliteta (USD): slika, sekunda videa, sekunda videa u kom osoba govori
-const CENE = {najbolji: {slika: 0.15, video: 0.112, govor: 0.15},  // Nano Banana Pro, Kling 3 Pro, Veo 3.1 Fast
-              eko: {slika: 0.04, video: 0.03, govor: 0.05}};       // Nano Banana, Veo 3.1 Lite 720p
+const CENE = {najbolji: {slika: 0.15, video: 0.112, govor: 0.162}, // Nano Banana Pro, Kling 3 Pro, srpski glas + usne (sync)
+              eko: {slika: 0.04, video: 0.03, govor: 0.08}};        // Nano Banana, Veo 3.1 Lite 720p, srpski glas + usne
 const cene = k => CENE[k] || CENE.najbolji;
 const WF = "studio.yml", GRANA = "rezultati";
 const FMT_IME = {reel:"Reel", story:"Story", post:"Objava", karusel:"Karusel"};
