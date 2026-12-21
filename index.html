@@ -149,7 +149,7 @@ html,body{overflow-x:hidden}
   .cal .h{font-size:10px}
   .prods{grid-template-columns:1fr}
   .phone{max-width:360px;margin:0 auto}
-  .mnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;height:64px;background:#fff;border-top:1px solid var(--line);z-index:9;padding-bottom:env(safe-area-inset-bottom)}
+  .mnav{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;height:64px;background:#fff;border-top:1px solid var(--line);z-index:9;padding-bottom:env(safe-area-inset-bottom)}
   .mnav button{border:0;background:none;color:var(--muted);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   .mnav button b{font-size:20px;line-height:1}
   .mnav button.on{color:var(--acc);font-weight:700}
@@ -209,7 +209,6 @@ html,body{overflow-x:hidden}
       <span class="logo">Srba</span>
       <nav class="tabs">
         <button class="tab on" data-v="objave">Objave</button>
-        <button class="tab" data-v="kalendar">Kalendar</button>
         <button class="tab" data-v="katalog">Katalog</button>
       </nav>
       <button class="iconbtn" id="stanjeBtn" title="Stanje naloga (klikni da upišeš uplatu)" style="font-size:12px;white-space:nowrap">💰 …</button>
@@ -229,16 +228,6 @@ html,body{overflow-x:hidden}
       </div>
     </section>
 
-    <section class="view hidden" id="v-kalendar">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:12px">
-          <h2 id="calTitle"></h2>
-          <div class="row"><button class="iconbtn" id="calPrev">‹</button><button class="iconbtn" id="calNext">›</button></div>
-        </div>
-        <div class="cal" id="cal"></div>
-        <p class="small muted">Datum objave biraš u pregledu objave („Zakaži za“). Automatsko objavljivanje na Instagram i Facebook dolazi u sledećoj fazi.</p>
-      </div>
-    </section>
 
     <section class="view hidden zakljucano" id="v-katalog">
       <div class="lock" id="lockBar"><span id="lockTxt">🔒 Katalog je zaključan. Ovde su pravila i opisi za svaki brend.</span>
@@ -266,7 +255,6 @@ html,body{overflow-x:hidden}
 <nav class="mnav" id="mnav">
   <button data-m="chat"><b>💬</b>Srba</button>
   <button data-m="objave" class="on"><b>▦</b>Objave</button>
-  <button data-m="kalendar"><b>📅</b>Kalendar</button>
   <button data-m="katalog"><b>📦</b>Katalog</button>
 </nav>
 <div class="modal hidden" id="settings">
@@ -640,10 +628,6 @@ async function otvori(id) {
       el("button", {class:"btn sec", text:"Napravi opet isto", onclick: e => ponovo(id, "", e.target)})));
     pv.append(el("p", {class:"small muted", text: `Cena oko ${p.procena ? p.procena.rsd : "?"} din${p.trajanje ? ", trajanje " + p.trajanje + " s" : ""}${p.verzija ? ", verzija " + p.verzija : ""}.`}));
   }
-  // zakazivanje
-  const dat = el("input", {type:"date"}); dat.value = p.datum || "";
-  pv.append(el("h3", {text:"Zakaži za"}), el("div", {class:"row"}, dat,
-    el("button", {class:"btn sec", text:"Sačuvaj datum", onclick: () => sacuvajMeta(id, {datum: dat.value})})));
   pv.append(el("div", {class:"row", style:"margin-top:12px"},
     el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }}),
     el("button", {class:"btn sec", text:"🗑 Obriši", style:"color:#b42318", onclick: e => obrisiPosao(id, e.target)})));
@@ -915,6 +899,7 @@ async function napravi(id) {
 
 // ---------- kalendar ----------
 function crtajKalendar() {
+  if (!document.getElementById("cal")) return;
   const d = S.cal, god = d.getFullYear(), mes = d.getMonth();
   $("#calTitle").textContent = d.toLocaleDateString("sr-Latn-RS", {month:"long", year:"numeric"});
   const c = $("#cal"); c.textContent = "";
@@ -1137,8 +1122,8 @@ $("#setSave").addEventListener("click", () => {
   localStorage.setItem("rs_repo", S.repo); localStorage.setItem("rs_token", S.token);
   $("#settings").classList.add("hidden"); povezi();
 });
-$("#calPrev").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() - 1, 1); crtajKalendar(); });
-$("#calNext").addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + 1, 1); crtajKalendar(); });
+$("#calPrev")?.addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() - 1, 1); crtajKalendar(); });
+$("#calNext")?.addEventListener("click", () => { S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + 1, 1); crtajKalendar(); });
 $("#dodajPravilo").addEventListener("click", async () => {
   const v = $("#novoPravilo").value.trim(); if (!v) return toast("Napiši pravilo.");
   try { await dodajPravilo(v, $("#novoPraviloBrend").value, ""); $("#novoPravilo").value = ""; toast("Pravilo dodato."); crtajPravila(); }
