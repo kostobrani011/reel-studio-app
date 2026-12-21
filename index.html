@@ -451,7 +451,8 @@ async function posalji() {
   kompletiUPriloge(); crtajPriloge();
   if (proizvod === "univerzalni" && !S.prilozi.length) return toast("Za univerzalni profil priloži bar jednu sliku (＋ Priloži slike).");
   const pr = S.proizvodi.find(x => x.ime === proizvod); // "tema" nema fotke i to je u redu
-  if (pr && !pr.fotke.length && !S.prilozi.length) return toast(`Za „${proizvod}“ nema fotki u Katalogu. Priloži slike uz zahtev.`);
+  if (pr && !pr.fotke.length && !S.prilozi.length && !S.kompleti.length)
+    toast(`Za „${proizvod}“ nema slika: Srba pravi sve scene samo po opisu.`);
   const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
   const mod = $("#optPlanFirst").checked ? "plan" : "sve";
   const inputs = {id, mod, format: S.fmt, proizvod, jezik: $("#optLang").value,
@@ -644,7 +645,8 @@ async function otvori(id) {
   pv.append(el("h3", {text:"Zakaži za"}), el("div", {class:"row"}, dat,
     el("button", {class:"btn sec", text:"Sačuvaj datum", onclick: () => sacuvajMeta(id, {datum: dat.value})})));
   pv.append(el("div", {class:"row", style:"margin-top:12px"},
-    el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }})));
+    el("button", {class:"btn sec", text:"Napravi još jedan sličan", onclick: () => { $("#prompt").value = p.zahtev || ""; postaviFmt(p.format || "reel"); $("#prompt").focus(); }}),
+    el("button", {class:"btn sec", text:"🗑 Obriši", style:"color:#b42318", onclick: e => obrisiPosao(id, e.target)})));
   await ucitajPlan(id);
 }
 // ---------- trajna pravila (iz 👎 ocena ili ručno) ----------
@@ -681,6 +683,29 @@ async function crtajPravila() {
       await upisi(PRAVILA_PUT, b64(JSON.stringify(cur.lista.filter(y => y.id !== x.id), null, 2)), "Obrisano pravilo", GRANA, cur.sha);
       toast("Pravilo obrisano."); crtajPravila();
     }}))));
+}
+// Briše ceo posao (video, slike, plan) sa grane rezultata, jednim commit-om.
+async function obrisiPosao(id, dugme) {
+  const p = S.poslovi[id] || {};
+  if (!confirm(`Obrisati „${p.naslov || p.zahtev || id}“? Video, slike i plan se brišu i ne mogu da se vrate.`)) return;
+  if (dugme) dugme.disabled = true;
+  try {
+    const ref = await gh(`${R()}/git/ref/heads/${GRANA}`);
+    const commit = await gh(`${R()}/git/commits/${ref.object.sha}`);
+    const stablo = await gh(`${R()}/git/trees/${commit.tree.sha}?recursive=1`);
+    const brisi = stablo.tree.filter(x => x.type === "blob" && x.path.startsWith(id + "/"))
+      .map(x => ({path: x.path, mode: "100644", type: "blob", sha: null}));
+    if (brisi.length) {
+      const novo = await gh(`${R()}/git/trees`, {method: "POST", body: JSON.stringify({base_tree: commit.tree.sha, tree: brisi})});
+      const nc = await gh(`${R()}/git/commits`, {method: "POST", body: JSON.stringify({message: `Obrisano: ${id}`, tree: novo.sha, parents: [ref.object.sha]})});
+      await gh(`${R()}/git/refs/heads/${GRANA}`, {method: "PATCH", body: JSON.stringify({sha: nc.sha})});
+    }
+    delete S.poslovi[id]; S.aktivni.delete(id); sacuvajLokalno();
+    toast("Obrisano.");
+    const pv = $("#preview");
+    if (pv) { pv.classList.add("prazno"); pv.textContent = ""; pv.append(el("div", {class: "empty", text: "Izaberi objavu da je vidiš ovde."})); }
+    crtajGrid(); crtajKalendar(); osveziStanje();
+  } catch (e) { toast("Nije obrisano: " + e.message); if (dugme) dugme.disabled = false; }
 }
 async function oceni(id, ocena, komentar, dugme) {
   dugme.disabled = true;
@@ -790,7 +815,7 @@ async function ucitajPlan(id) {
       el("button", {class:"btn", text:"Izmeni plan", onclick: () => crtajPlan(id)})));
   } else crtajPlan(id);
 }
-function crtajPlan(id) {
+async function crtajPlan(id) {
   const P = S.plan, ed = $("#editor"); ed.textContent = "";
   const video = P.format === "reel" || P.format === "story";
   ed.append(el("div", {class:"row", style:"justify-content:space-between"},
@@ -798,10 +823,15 @@ function crtajPlan(id) {
   const nas = el("input", {type:"text"}); nas.value = P.naslov || ""; nas.addEventListener("input", () => P.naslov = nas.value);
   ed.append(el("label", {class:"small", text:"Naziv"}), nas);
   ed.append(el("h3", {text: video ? "Scene" : "Slike"}));
-  const fotke = (S.proizvodi.find(x => x.ime === P.proizvod) || {}).fotke || [];
+  let fotke = (S.proizvodi.find(x => x.ime === P.proizvod) || {}).fotke || [];
+  let grana = "main";
+  try {  // slike priložene uz ovaj zahtev imaju prednost (isti redosled kao kod Srbe)
+    const ul = (await lista(`${id}/ulaz`, GRANA)).filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => f.path).sort();
+    if (ul.length) { fotke = ul; grana = GRANA; }
+  } catch (e) {}
   P.scene.forEach((s, i) => {
     const img = el("img", {alt:""});
-    const fp = fotke[s.foto]; if (fp) blobUrl(fp, "main").then(u => img.src = u);
+    const fp = fotke[s.foto]; if (fp) blobUrl(fp, grana).then(u => img.src = u);
     const tekst = el("input", {type:"text", placeholder:"Tekst na ekranu"}); tekst.value = s.tekst_na_ekranu || "";
     tekst.addEventListener("input", () => s.tekst_na_ekranu = tekst.value);
     const sek = el("input", {type:"number", min: 2, max: 12, step: 0.5, title:"Sekundi"}); sek.value = s.sekundi;
@@ -809,7 +839,7 @@ function crtajPlan(id) {
     const ai = el("label", {class:"small"}, el("input", {type:"checkbox"}), " AI video");
     ai.firstChild.checked = !!s.ai_video; ai.firstChild.addEventListener("change", e => { s.ai_video = e.target.checked; cena(); });
     const foto = el("select", {}); fotke.forEach((_, k) => foto.append(el("option", {value: k, text: "Fotka " + (k + 1)})));
-    foto.value = s.foto; foto.addEventListener("change", () => { s.foto = +foto.value; blobUrl(fotke[s.foto], "main").then(u => img.src = u); });
+    foto.value = s.foto; foto.addEventListener("change", () => { s.foto = +foto.value; blobUrl(fotke[s.foto], grana).then(u => img.src = u); });
     const sp = el("textarea", {rows: 2}); sp.value = s.slika_prompt || ""; sp.addEventListener("input", () => s.slika_prompt = sp.value);
     const pp = el("textarea", {rows: 2}); pp.value = s.pokret_prompt || ""; pp.addEventListener("input", () => s.pokret_prompt = pp.value);
     const izv = el("select", {}); [["ai","AI scena sa proizvodom"],["original","Prava fotka, bez izmena"]].forEach(([v,t]) => izv.append(el("option", {value:v, text:t})));
