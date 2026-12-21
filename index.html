@@ -266,6 +266,15 @@ html,body{overflow-x:hidden}
     <label class="small" style="display:block;margin-top:8px">GitHub token (fine-grained)</label>
     <input type="password" id="setToken" placeholder="github_pat_...">
     <p class="small muted">Napravi ga na github.com → Settings → Developer settings → Fine-grained tokens. Repository access: samo reel-studio. Permissions: Actions = Read and write, Contents = Read and write.</p>
+    <h3 style="margin-top:14px">🔔 Zvuk kad Srba završi</h3>
+    <p class="small muted">Ubaci svoj zvuk (mp3, wav, m4a, do 3 MB). Svira kad su plan ili video gotovi. Bez svog zvuka svira kratak „din-don“.</p>
+    <label class="small"><input type="checkbox" id="zvukUkljucen" style="width:auto"> Sviraj zvuk i pokaži obaveštenje</label>
+    <div class="row" style="margin:8px 0 12px">
+      <label class="btn sec" style="cursor:pointer">🎵 Izaberi svoj zvuk<input type="file" id="zvukFajl" accept="audio/*" style="display:none"></label>
+      <button class="btn sec" id="zvukProba">▶ Probaj</button>
+      <button class="btn sec" id="zvukUkloni">Ukloni svoj zvuk</button>
+    </div>
+    <p class="small muted" id="zvukIme"></p>
     <div class="row"><button class="btn" id="setSave">Sačuvaj i poveži</button><button class="btn sec" id="setClose">Zatvori</button></div>
   </div>
 </div>
@@ -512,6 +521,68 @@ $("#stanjeBtn").addEventListener("click", () => {
   localStorage.setItem("rs_fal_od", new Date().toISOString().slice(0, 19));
   osveziStanje();
 });
+// ---------- zvuk kad je posao gotov (svoj zvuk čuva se u ovom pregledaču, IndexedDB) ----------
+function zvukBaza() {
+  return new Promise((ok, ne) => {
+    const z = indexedDB.open("srba-zvuk", 1);
+    z.onupgradeneeded = () => z.result.createObjectStore("z");
+    z.onsuccess = () => ok(z.result); z.onerror = () => ne(z.error);
+  });
+}
+async function zvukCitaj() {
+  const db = await zvukBaza();
+  return new Promise(ok => { const q = db.transaction("z").objectStore("z").get("zvuk"); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); });
+}
+async function zvukPisi(v) {
+  const db = await zvukBaza();
+  return new Promise(ok => { const tx = db.transaction("z", "readwrite"); v ? tx.objectStore("z").put(v, "zvuk") : tx.objectStore("z").delete("zvuk"); tx.oncomplete = () => ok(); });
+}
+function dinDon(greska) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    (greska ? [330, 220] : [880, 660]).forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      const t0 = ctx.currentTime + i * 0.28;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+      o.start(t0); o.stop(t0 + 0.55);
+    });
+  } catch (e) { console.log(e); }
+}
+async function obavesti(naslov, tekst, greska) {
+  if (localStorage.getItem("rs_zvuk") === "ne") return;
+  const z = await zvukCitaj().catch(() => null);
+  if (z && z.blob && !greska) {
+    const a = new Audio(URL.createObjectURL(z.blob));
+    a.play().catch(() => dinDon(greska));
+  } else dinDon(greska);
+  if (navigator.vibrate) navigator.vibrate(greska ? [300] : [120, 80, 120]);
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    try { new Notification(naslov, {body: tekst, icon: "ikona-192.png"}); } catch (e) {}
+  }
+}
+async function zvukPrikazi() {
+  $("#zvukUkljucen").checked = localStorage.getItem("rs_zvuk") !== "ne";
+  const z = await zvukCitaj().catch(() => null);
+  $("#zvukIme").textContent = z ? "Tvoj zvuk: " + z.ime : "Sada: ugrađeni din-don.";
+}
+$("#zvukUkljucen").addEventListener("change", e => {
+  localStorage.setItem("rs_zvuk", e.target.checked ? "da" : "ne");
+  if (e.target.checked && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
+});
+$("#zvukFajl").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  if (f.size > 3 * 1024 * 1024) { toast("Zvuk je veći od 3 MB. Skrati ga ili izaberi manji."); return; }
+  await zvukPisi({ime: f.name, blob: f});
+  localStorage.setItem("rs_zvuk", "da");
+  await zvukPrikazi(); obavesti("Srba", "Proba zvuka", false); toast("Zvuk sačuvan.");
+});
+$("#zvukProba").addEventListener("click", () => obavesti("Srba", "Proba zvuka", false));
+$("#zvukUkloni").addEventListener("click", async () => { await zvukPisi(null); zvukPrikazi(); toast("Vraćen ugrađeni din-don."); });
+zvukPrikazi();
+
 async function pratiAktivne() {
   for (const [id, od] of [...S.aktivni]) {
     try {
@@ -527,6 +598,8 @@ async function pratiAktivne() {
       if (m.status === "plan") poruka(`Plan je spreman: „${m.naslov || ""}“. Pogledaj i izmeni scene, tekst i opis, pa klikni Napravi.`, "bot", id);
       else if (m.status === "gotovo") poruka(`Gotovo! ${FMT_IME[m.format] || ""} „${m.naslov || ""}“ je spreman. Cena oko ${m.procena ? m.procena.rsd : "?"} din.`, "bot", id);
       else poruka("Nešto nije uspelo. Otvori objavu za detalje.", "bot", id);
+      obavesti("Srba", m.status === "plan" ? "Plan je spreman." : m.status === "gotovo" ? `Gotovo: ${m.naslov || ""}` : "Nešto nije uspelo.",
+               m.status !== "plan" && m.status !== "gotovo");
       crtajGrid(); crtajKalendar(); osveziStanje();
       if (!S.izabran || S.izabran === id) otvori(id);
     } catch (e) { console.log(e); }
