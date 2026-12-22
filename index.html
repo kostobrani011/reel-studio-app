@@ -179,6 +179,7 @@ html,body{overflow-x:hidden}
         <div class="vid"><label>Dužina (okvirno)</label><select id="optLen">
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
           <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
+        <div><label>Osoba</label><select id="optOsoba"><option value="">Bez sačuvane osobe</option></select></div>
         <div class="vid"><label>Ko priča</label><select id="optGlas">
           <option value="narator" selected>Narator (podrazumevano, jeftinije)</option><option value="osoba">Osoba u kadru priča u kameru</option></select></div>
         <div class="vid"><label>Titlovi</label><select id="optTitl">
@@ -247,6 +248,21 @@ html,body{overflow-x:hidden}
         <div class="row" style="margin-top:8px"><input type="text" id="novoPravilo" placeholder="Npr: nikad ne stavljaj štampu na voće" style="flex:1;min-width:200px">
           <select id="novoPraviloBrend" style="max-width:220px"></select>
           <button class="btn" id="dodajPravilo" type="button">Dodaj pravilo</button></div>
+      </div>
+      <div class="card slobodno" style="margin-bottom:18px">
+        <h2>👤 Sačuvane osobe</h2>
+        <p class="small muted">Osoba koju sačuvaš uvek izgleda isto i uvek ima isti glas. Izaberi je kod pravljenja („Osoba“). Slika nije obavezna: ako je ne dodaš, prva slika iz prvog videa sa tom osobom postaje njena stalna slika (bez doplate). Ovaj deo nije zaključan.</p>
+        <div id="osobeLista"></div>
+        <div class="f" style="margin-top:8px;gap:8px;display:grid">
+          <input type="text" id="osIme" placeholder="Ime, npr. Milica">
+          <textarea id="osIzgled" rows="2" placeholder="Izgled: npr. žena oko 30, duga smeđa kosa, prirodna šminka, bež džemper"></textarea>
+          <div class="row"><select id="osGlas" style="max-width:260px">
+            <option value="female, young">Glas: ženski, mlad</option><option value="female, middle aged">Glas: ženski, srednjih godina</option>
+            <option value="male, young">Glas: muški, mlad</option><option value="male, middle aged">Glas: muški, srednjih godina</option></select>
+          <label class="btn sec" style="cursor:pointer">📷 Slika osobe (nije obavezno)<input type="file" id="osSlika" accept="image/*" style="display:none"></label>
+          <button class="btn" id="osDodaj" type="button">Sačuvaj osobu</button></div>
+          <span class="small muted" id="osSlikaIme"></span>
+        </div>
       </div>
       <div class="row" style="margin-bottom:12px"><input type="text" id="newProd" placeholder="Novi proizvod, npr. majice" style="max-width:300px"><button class="btn" id="addProd">Dodaj proizvod</button></div>
       <div class="prods" id="prods"></div>
@@ -444,6 +460,7 @@ async function bajtoviU64(buf) {
 async function posalji() {
   let zahtev = $("#prompt").value.trim();
   if (!zahtev) return toast("Napiši šta želiš.");
+  if ($("#optOsoba").value) zahtev += `\n[Osoba: ${$("#optOsoba").value}]`;
   if ($("#optGlas").value === "osoba" && ["reel", "story"].includes(S.fmt))
     zahtev += "\n[Način: osoba u kadru priča u kameru, sa usklađenim usnama.]";
   if (!S.token) return otvoriPodesavanja();
@@ -752,6 +769,71 @@ async function crtajPravila() {
       toast("Pravilo obrisano."); crtajPravila();
     }}))));
 }
+// ---------- sačuvane osobe (_osobe/<slug>.json i .jpg na grani rezultata) ----------
+const slugOsobe = s => s.normalize("NFC").replace(/[čć]/g, "c").replace(/[ČĆ]/g, "c").replace(/š/gi, "s").replace(/ž/gi, "z").replace(/đ/gi, "d")
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+let osobaSlika = null;
+function slikaUB64(file, max = 1024) {
+  return new Promise((ok, ne) => {
+    const img = new Image(); img.onerror = ne;
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.9).split(",")[1]);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function crtajOsobe() {
+  const box = $("#osobeLista"), sel = $("#optOsoba"); if (!box || !S.token) return;
+  let fajlovi = [];
+  try { fajlovi = await lista("_osobe", GRANA); } catch (e) {}
+  const osobe = [];
+  for (const f of fajlovi.filter(f => f.name.endsWith(".json"))) {
+    try { const c = await citaj(f.path, GRANA); osobe.push({...JSON.parse(c.text), _slug: f.name.slice(0, -5), _sha: c.sha,
+      _slika: fajlovi.find(x => x.name === f.name.slice(0, -5) + ".jpg")}); } catch (e) {}
+  }
+  const staro = sel.value; sel.textContent = ""; sel.append(el("option", {value: "", text: "Bez sačuvane osobe"}));
+  osobe.forEach(o => sel.append(el("option", {value: o._slug, text: o.ime})));
+  sel.value = staro;
+  box.textContent = "";
+  if (!osobe.length) box.append(el("p", {class: "small muted", text: "Još nema sačuvanih osoba."}));
+  osobe.forEach(o => {
+    const img = el("img", {alt: "", style: "width:48px;height:48px;object-fit:cover;border-radius:50%;background:#eee"});
+    if (o._slika) blobUrl(o._slika.path, GRANA).then(u => img.src = u);
+    box.append(el("div", {class: "pravilo"}, img,
+      el("span", {text: `${o.ime}: ${o.izgled || ""}`}),
+      el("small", {text: (o.glas_opis || "").replace("female", "ženski").replace("male", "muški").replace("young", "mlad").replace("middle aged", "srednjih godina") + (o.glas_id ? " · glas zapamćen" : " · glas se bira pri prvom videu")}),
+      el("button", {type: "button", text: "Obriši", onclick: async () => {
+        if (!confirm(`Obrisati osobu „${o.ime}“?`)) return;
+        await gh(`${R()}/contents/_osobe/${o._slug}.json`, {method: "DELETE", body: JSON.stringify({message: "Obrisana osoba " + o.ime, sha: o._sha, branch: GRANA})});
+        if (o._slika) await gh(`${R()}/contents/_osobe/${o._slug}.jpg`, {method: "DELETE", body: JSON.stringify({message: "Obrisana slika osobe", sha: o._slika.sha, branch: GRANA})});
+        toast("Osoba obrisana."); crtajOsobe();
+      }})));
+  });
+}
+$("#osSlika").addEventListener("change", e => { osobaSlika = e.target.files[0] || null; $("#osSlikaIme").textContent = osobaSlika ? "Slika: " + osobaSlika.name : ""; });
+$("#osDodaj").addEventListener("click", async e => {
+  const ime = $("#osIme").value.trim(), izgled = $("#osIzgled").value.trim();
+  if (!ime || !izgled) return toast("Upiši ime i izgled osobe.");
+  const slug = slugOsobe(ime); if (!slug) return toast("Ime treba da ima bar jedno slovo.");
+  e.target.disabled = true;
+  try {
+    const staro = await citaj(`_osobe/${slug}.json`, GRANA);
+    const o = {...(staro ? JSON.parse(staro.text) : {}), ime, izgled, glas_opis: $("#osGlas").value};
+    if (staro && JSON.parse(staro.text).glas_opis !== o.glas_opis) o.glas_id = "";  // nov glas po novom opisu
+    await upisi(`_osobe/${slug}.json`, b64(JSON.stringify(o, null, 2)), "Osoba: " + ime, GRANA, staro && staro.sha);
+    if (osobaSlika) {
+      const st = await citaj(`_osobe/${slug}.jpg`, GRANA).catch(() => null);
+      await upisi(`_osobe/${slug}.jpg`, await slikaUB64(osobaSlika), "Slika osobe: " + ime, GRANA, st && st.sha);
+    }
+    $("#osIme").value = ""; $("#osIzgled").value = ""; osobaSlika = null; $("#osSlikaIme").textContent = "";
+    toast("Osoba sačuvana."); crtajOsobe();
+  } catch (err) { toast("Nije sačuvano: " + err.message); }
+  e.target.disabled = false;
+});
+
 // Briše ceo posao (video, slike, plan) sa grane rezultata, jednim commit-om.
 async function obrisiPosao(id, dugme) {
   const p = S.poslovi[id] || {};
@@ -913,12 +995,21 @@ async function crtajPlan(id) {
     const izv = el("select", {}); [["ai","AI scena sa proizvodom"],["original","Prava fotka, bez izmena"]].forEach(([v,t]) => izv.append(el("option", {value:v, text:t})));
     izv.value = s.izvor || "ai"; if (P.tip === "tema") izv.disabled = true; if ((P.tip || "").startsWith("app")) { izv.value = "original"; izv.disabled = true; }
     izv.addEventListener("change", () => { s.izvor = izv.value; crtajPlan(id); });
+    // Opis scene na srpskom: izmena se pre pravljenja prevodi u nove AI promptove (par dinara).
+    const polje = (k, ph) => { const x = el("input", {type:"text", placeholder: ph}); x.value = s[k] || "";
+      x.addEventListener("input", () => { s[k] = x.value; s._izmenjeno = true; }); return x; };
+    const mesto = polje("mesto", "Mesto: gde se dešava"), osobaP = polje("osoba", "Osoba: ko je u kadru"),
+          radnja = polje("radnja", "Radnja: šta se dešava, kako se kreće kamera");
+    const nap = el("textarea", {rows: 1, placeholder: "Šta još da promenim u ovoj sceni? (slobodno, rečima)"}); nap.value = s._napomena || "";
+    nap.addEventListener("input", () => { s._napomena = nap.value; s._izmenjeno = !!nap.value.trim() || s._izmenjeno; });
+    const opisScene = s.izvor === "original" ? el("span") : el("div", {style:"display:grid;gap:6px;margin-top:6px"}, mesto, osobaP, radnja, nap);
     const ukl = el("button", {class:"btn sec", text:"Ukloni", onclick: () => { P.scene.splice(i, 1); crtajPlan(id); }});
     const gore = el("button", {class:"btn sec", text:"↑", disabled: i === 0, onclick: () => { [P.scene[i-1], P.scene[i]] = [P.scene[i], P.scene[i-1]]; crtajPlan(id); }});
     ed.append(el("div", {class:"scene"}, img, el("div", {},
       el("div", {class: "small muted", text: (video ? "Scena " : "Slika ") + (i + 1)}),
       el("div", {class:"f"}, tekst, video ? sek : el("span"), video && s.izvor !== "original" ? ai : el("span")),
       el("div", {style:"margin-top:6px"}, izv),
+      opisScene,
       el("details", {}, el("summary", {text:"Napredno: šta se vidi i pokret"}),
         el("label", {class:"small", text:"Fotografija proizvoda"}), foto,
         el("label", {class:"small", text:"Šta se vidi na slici (engleski, za AI)"}), sp,
@@ -931,7 +1022,8 @@ async function crtajPlan(id) {
   if (video) {
     const g = el("textarea", {rows: 4}); g.value = P.glas || ""; g.addEventListener("input", () => { P.glas = g.value; cena(); });
     const mz = el("input", {type:"text"}); mz.value = P.muzika_prompt || ""; mz.addEventListener("input", () => P.muzika_prompt = mz.value);
-    ed.append(el("h3", {text:"Tekst za glas"}), g, el("div", {class:"small muted", id:"glasInfo"}),
+    ed.append(el("h3", {text:"Tekst za glas"}), g, el("div", {class:"small muted", id:"glasInfo",
+                 text: P.glas_ime ? "Glas: " + P.glas_ime : ""}),
               el("h3", {text:"Muzika (opis na engleskom, prazno = bez muzike)"}), mz);
   }
   const op = el("textarea", {rows: 4}); op.value = P.opis || ""; op.addEventListener("input", () => P.opis = op.value);
@@ -1019,7 +1111,7 @@ async function ucitajKatalog() {
   sel.append(el("option", {value: "univerzalni", text: "🧪 Univerzalno: bilo šta sa moje slike"}));
   sel.append(el("option", {value: "tema", text: "Bez proizvoda: video na temu"}));
   if (staro) sel.value = staro;
-  crtajPravila();
+  crtajPravila(); crtajOsobe();
   const biz = await citaj("katalog/biznis.md", "main"); $("#bizText").value = biz ? biz.text : ""; zakljucaj();
   crtajKatalog();
 }
