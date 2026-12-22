@@ -182,7 +182,7 @@ html,body{overflow-x:hidden}
         <div class="vid"><label>Titlovi</label><select id="optTitl">
           <option value="da" selected>Da, prate govor reč po reč</option><option value="ne">Bez titlova</option></select></div>
         <div><label>Kvalitet</label><select id="optKv">
-          <option value="najbolji" selected>Najbolji (najrealnije)</option><option value="eko">Ekonomični (oko 4x jeftinije)</option></select></div>
+          <option value="eko" selected>Ekonomični 720p (podrazumevano, oko 4x jeftinije)</option><option value="najbolji">Najbolji 1080p (za reklame koje bustuješ)</option></select></div>
         <div class="vid"><label>Pravi AI video</label><select id="optAi">
           <option value="sve" selected>Sve scene (pravi video, najbolje)</option><option value="3">3 scene</option>
           <option value="2">2 scene</option><option value="1">1 scena</option><option value="0">Bez videa, samo slike (jeftino)</option></select></div>
@@ -937,7 +937,7 @@ async function crtajPlan(id) {
   const gotov = (S.poslovi[id] || {}).status === "gotovo";
   const kvSel = el("select", {style: "max-width:260px"});
   [["najbolji", "Kvalitet: najbolji"], ["eko", "Kvalitet: ekonomični"]].forEach(([v, x]) => kvSel.append(el("option", {value: v, text: x})));
-  kvSel.value = P.kvalitet || "najbolji"; kvSel.addEventListener("change", () => { P.kvalitet = kvSel.value; cena(); });
+  kvSel.value = P.kvalitet || "eko"; kvSel.addEventListener("change", () => { P.kvalitet = kvSel.value; cena(); });
   const tiSel = el("select", {style: "max-width:260px"});
   [["da", "Titlovi: da, prate govor"], ["ne", "Bez titlova"]].forEach(([v, x]) => tiSel.append(el("option", {value: v, text: x})));
   tiSel.value = P.titlovi === false ? "ne" : "da"; tiSel.addEventListener("change", () => { P.titlovi = tiSel.value === "da"; });
