@@ -535,12 +535,27 @@ async function osveziStanje() {
   b.style.color = ostalo < 2 ? "#b42318" : "";
   b.title = `fal.ai: uplaćeno ${uplata} $, potrošeno oko ${potroseno.toFixed(2)} $ (procena). Klikni da upišeš novu uplatu.`;
 }
+// Upis stanja na fal.ai: sopstveni prozorčić (prompt() ne radi u svim instaliranim aplikacijama na telefonu),
+// prima i "5,40", "$5.40", "5.40 $".
 $("#stanjeBtn").addEventListener("click", () => {
-  const v = prompt("Koliko dolara sada ima na fal.ai (pogledaj fal.ai/dashboard/billing)?", "10");
-  if (v === null || isNaN(+v)) return;
-  localStorage.setItem("rs_fal_uplata", String(+v));
-  localStorage.setItem("rs_fal_od", new Date().toISOString().slice(0, 19));
-  osveziStanje();
+  const unos = el("input", {type: "text", inputmode: "decimal", placeholder: "npr. 5,40"});
+  const greska = el("p", {class: "small", style: "color:#b42318;min-height:1em"});
+  const m = el("div", {class: "modal"}, el("div", {class: "card", style: "max-width:380px"},
+    el("h2", {text: "Stanje na fal.ai"}),
+    el("p", {class: "small muted", text: "Upiši koliko dolara sada piše na fal.ai/dashboard/billing (Credits). Od tog trenutka Srba oduzima procene novih poslova."}),
+    unos, greska,
+    el("div", {class: "row"},
+      el("button", {class: "btn", text: "Sačuvaj", onclick: () => {
+        const broj = parseFloat(unos.value.replace(/[$\s]/g, "").replace(",", "."));
+        if (!isFinite(broj) || broj < 0) { greska.textContent = "Upiši samo broj, npr. 5,40."; return; }
+        try {
+          localStorage.setItem("rs_fal_uplata", String(broj));
+          localStorage.setItem("rs_fal_od", new Date().toISOString().slice(0, 19));
+        } catch (e) { greska.textContent = "Pregledač ne dozvoljava čuvanje: " + e.message; return; }
+        m.remove(); osveziStanje(); toast(`Sačuvano: fal ${broj.toFixed(2)} $.`);
+      }}),
+      el("button", {class: "btn sec", text: "Otkaži", onclick: () => m.remove()}))));
+  document.body.append(m); unos.focus();
 });
 // ---------- zvuk kad je posao gotov (svoj zvuk čuva se u ovom pregledaču, IndexedDB) ----------
 function zvukBaza() {
