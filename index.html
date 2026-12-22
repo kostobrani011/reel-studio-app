@@ -179,6 +179,8 @@ html,body{overflow-x:hidden}
         <div class="vid"><label>Dužina (okvirno)</label><select id="optLen">
           <option value="auto">Automatski, po tekstu</option><option value="15">15 s</option><option value="20">20 s</option>
           <option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option></select></div>
+        <div class="vid"><label>Ko priča</label><select id="optGlas">
+          <option value="narator" selected>Narator (podrazumevano, jeftinije)</option><option value="osoba">Osoba u kadru priča u kameru</option></select></div>
         <div class="vid"><label>Titlovi</label><select id="optTitl">
           <option value="da" selected>Da, prate govor reč po reč</option><option value="ne">Bez titlova</option></select></div>
         <div><label>Kvalitet</label><select id="optKv">
@@ -440,8 +442,10 @@ async function bajtoviU64(buf) {
   return btoa(x);
 }
 async function posalji() {
-  const zahtev = $("#prompt").value.trim();
+  let zahtev = $("#prompt").value.trim();
   if (!zahtev) return toast("Napiši šta želiš.");
+  if ($("#optGlas").value === "osoba" && ["reel", "story"].includes(S.fmt))
+    zahtev += "\n[Način: osoba u kadru priča u kameru, sa usklađenim usnama.]";
   if (!S.token) return otvoriPodesavanja();
   const proizvod = $("#optProd").value;
   if (!proizvod) return toast("Izaberi proizvod.");
