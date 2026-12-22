@@ -690,14 +690,28 @@ async function otvori(id) {
   pv.append(el("div", {class:"row", style:"justify-content:space-between"},
     el("h2", {text: p.naslov || "Objava"}), el("span", {class:"status " + (p.status || ""), text: S.aktivni.has(id) ? "u toku" : (p.status || "")})));
   if (p.zahtev) pv.append(el("p", {class:"small muted", text: p.zahtev}));
-  if (S.aktivni.has(id)) { pv.append(el("div", {class:"empty", text:"Radim na ovome. Osvežava se samo."})); $("#editor").textContent = ""; return; }
+  if (S.aktivni.has(id)) {
+    pv.append(el("div", {class:"empty", text:"Radim na ovome. Osvežava se samo."}));
+    pv.append(el("div", {class:"row", style:"margin-top:8px"}, el("button", {class:"btn sec", style:"color:#b42318", text:"⛔ Obustavi", onclick: async e => {
+      if (!confirm("Obustaviti izradu? Ono što je već poslato AI-ju može biti naplaćeno, ali već napravljeni delovi ostaju sačuvani za sledeći put.")) return;
+      e.target.disabled = true;
+      try {
+        const run = await nadjiRun(id, +S.aktivni.get(id) || 0);
+        if (!run) throw new Error("posao još nije pokrenut na GitHub-u, probaj za par sekundi");
+        await gh(`${R()}/actions/runs/${run.id}/cancel`, {method: "POST"});
+        toast("Obustavljeno. Za par sekundi se osveži.");
+      } catch (err) { toast("Nije obustavljeno: " + err.message); e.target.disabled = false; }
+    }})));
+    $("#editor").textContent = ""; return;
+  }
   if (p.status === "greska") {
     pv.append(el("p", {text: "Izrada nije uspela."}));
     if (p.greska_tekst) pv.append(el("p", {class:"small muted", text: "Razlog: " + p.greska_tekst}));
     if (p.ulaz) pv.append(el("div", {class:"row", style:"margin:8px 0"}, el("button", {class:"btn", text:"Pokušaj ponovo", onclick: async e => {
       e.target.disabled = true;
       try {
-        await pokreni({...p.ulaz, id});
+        // Ako plan već postoji, ponovo se samo pravi (sačuvani delovi se ne plaćaju ponovo), bez novog plana.
+        await pokreni({...p.ulaz, id, mod: p.ulaz.mod === "sve" && p.naslov ? "izrada" : p.ulaz.mod});
         S.aktivni.set(id, Date.now()); sacuvajLokalno(); S.poslovi[id] = {...p, status: "u_toku"};
         poruka("Pokušavam ponovo.", "bot", id); otvori(id);
       } catch (er) { toast("Nije pošlo: " + er.message); e.target.disabled = false; }
