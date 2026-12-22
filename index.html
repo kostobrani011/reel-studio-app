@@ -1006,6 +1006,11 @@ async function crtajPlan(id) {
     const ul = (await lista(`${id}/ulaz`, GRANA)).filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => f.path).sort();
     if (ul.length) { fotke = ul; grana = GRANA; }
   } catch (e) {}
+  const fajl = (S.poslovi[id] || {}).fajlovi || [];
+  if (!P._kadrovi_dodeljeni && video && (S.poslovi[id] || {}).status === "gotovo") {  // kod objava slike već imaju tekst
+    P.scene.forEach((s, i) => { if (!s.kadar && s.izvor !== "original" && fajl.includes(`slika_${i + 1}.jpg`)) s.kadar = `slika_${i + 1}.jpg`; });
+    P._kadrovi_dodeljeni = true;
+  }
   P.scene.forEach((s, i) => {
     const img = el("img", {alt:""});
     const fp = fotke[s.foto]; if (fp) blobUrl(fp, grana).then(u => img.src = u);
@@ -1030,6 +1035,14 @@ async function crtajPlan(id) {
     const nap = el("textarea", {rows: 1, placeholder: "Šta još da promenim u ovoj sceni? (slobodno, rečima)"}); nap.value = s._napomena || "";
     nap.addEventListener("input", () => { s._napomena = nap.value; s._izmenjeno = !!nap.value.trim() || s._izmenjeno; });
     const opisScene = s.izvor === "original" ? el("span") : el("div", {style:"display:grid;gap:6px;margin-top:6px"}, mesto, osobaP, radnja, nap);
+    [sp, pp].forEach(x => x.addEventListener("input", () => { s._ponovo = true; cena(); }));
+    foto.addEventListener("change", () => { s._ponovo = true; cena(); });
+    [mesto, osobaP, radnja, nap].forEach(x => x.addEventListener("input", () => { cena(); osveziPonovo(); }));
+    const ponovo = el("button", {class:"btn sec", type:"button"});
+    const osveziPonovo = () => { ponovo.textContent = (s._ponovo || s._izmenjeno) ? "🔄 Biće napravljena iznova" : (s.kadar ? "Zadržava se (klikni da je napraviš iznova)" : "Nova scena");
+      ponovo.style.borderColor = (s._ponovo || s._izmenjeno) ? "var(--acc)" : ""; };
+    ponovo.addEventListener("click", () => { if (!s.kadar) return; s._ponovo = !s._ponovo; if (!s._ponovo) s._izmenjeno = false; osveziPonovo(); cena(); });
+    osveziPonovo();
     const ukl = el("button", {class:"btn sec", text:"Ukloni", onclick: () => { P.scene.splice(i, 1); crtajPlan(id); }});
     const gore = el("button", {class:"btn sec", text:"↑", disabled: i === 0, onclick: () => { [P.scene[i-1], P.scene[i]] = [P.scene[i], P.scene[i-1]]; crtajPlan(id); }});
     ed.append(el("div", {class:"scene"}, img, el("div", {},
@@ -1041,7 +1054,7 @@ async function crtajPlan(id) {
         el("label", {class:"small", text:"Fotografija proizvoda"}), foto,
         el("label", {class:"small", text:"Šta se vidi na slici (engleski, za AI)"}), sp,
         video ? el("label", {class:"small", text:"Pokret kamere (engleski, za AI video)"}) : null, video ? pp : null),
-      el("div", {class:"row", style:"margin-top:6px"}, gore, ukl))));
+      el("div", {class:"row", style:"margin-top:6px"}, gore, ukl, s.izvor === "original" ? null : ponovo))));
   });
   ed.append(el("button", {class:"btn sec", text: video ? "+ Dodaj scenu" : "+ Dodaj sliku", onclick: () => {
     const z = P.scene[P.scene.length - 1] || {foto: 0, slika_prompt: "", pokret_prompt: "", sekundi: 4};
@@ -1071,10 +1084,16 @@ async function crtajPlan(id) {
   cena();
   function cena() {
     const C = cene(P.kvalitet), eko = P.kvalitet === "eko";
-    let usd = P.scene.filter(s => s.izvor !== "original").length * C.slika;
+    const nova = s => s._ponovo || s._izmenjeno || !s.kadar;  // sačuvane, nemenjane scene se ne plaćaju ponovo
+    let usd = P.scene.filter(s => s.izvor !== "original" && nova(s)).length * C.slika;
     const dur = s => (s.govor || eko) ? [4, 6, 8].find(d => d >= s.sekundi - 0.01) || 8 : Math.min(15, Math.max(3, Math.ceil(s.sekundi - 0.01)));
-    if (video) usd += P.scene.filter(s => s.ai_video || s.govor).reduce((a, s) => a + dur(s) * (s.govor ? C.govor : C.video), 0);
-    const c = $("#planCena"); if (c) c.textContent = `oko ${Math.round(usd * KURS)} din`;
+    if (video) usd += P.scene.filter(s => (s.ai_video || s.govor) && (nova(s) || !s.snimak)).reduce((a, s) => a + dur(s) * (s.govor ? C.govor : C.video), 0);
+    const c = $("#planCena");
+    if (c) {
+      const iznova = P.scene.map((s, i) => nova(s) && s.izvor !== "original" ? i + 1 : 0).filter(Boolean);
+      const imaSacuvanih = P.scene.some(s => s.kadar);
+      c.textContent = `oko ${Math.round(usd * KURS)} din` + (imaSacuvanih ? (iznova.length ? ` · iznova: scena ${iznova.join(", ")}` : " · samo tekst i montaža, AI se ne plaća") : "");
+    }
     if (video) {
       const zbir = P.scene.reduce((a, s) => a + (+s.sekundi || 0), 0);
       const reci = (P.glas || "").trim().split(/\s+/).filter(Boolean).length;
