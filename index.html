@@ -1013,7 +1013,11 @@ async function crtajPlan(id) {
   }
   P.scene.forEach((s, i) => {
     const img = el("img", {alt:""});
-    const fp = fotke[s.foto]; if (fp) blobUrl(fp, grana).then(u => img.src = u);
+    // Sličica: napravljena AI slika ako postoji; kod aplikacija AI scena ne koristi snimak ekrana, pa ga i ne prikazuj.
+    const appAi = (P.tip || "").startsWith("app") && s.izvor !== "original";
+    if (s.kadar) blobUrl(`${id}/${s.kadar}`, GRANA).then(u => img.src = u);
+    else if (appAi) { img.alt = "AI slika po opisu"; img.style.background = "#e8e4dc"; img.title = "Srba pravi ovu sliku po opisu (bez snimka ekrana)"; }
+    else { const fp = fotke[s.foto]; if (fp) blobUrl(fp, grana).then(u => img.src = u); }
     const tekst = el("input", {type:"text", placeholder:"Tekst na ekranu"}); tekst.value = s.tekst_na_ekranu || "";
     tekst.addEventListener("input", () => s.tekst_na_ekranu = tekst.value);
     const sek = el("input", {type:"number", min: 2, max: 12, step: 0.5, title:"Sekundi"}); sek.value = s.sekundi;
@@ -1024,8 +1028,10 @@ async function crtajPlan(id) {
     foto.value = s.foto; foto.addEventListener("change", () => { s.foto = +foto.value; blobUrl(fotke[s.foto], grana).then(u => img.src = u); });
     const sp = el("textarea", {rows: 2}); sp.value = s.slika_prompt || ""; sp.addEventListener("input", () => s.slika_prompt = sp.value);
     const pp = el("textarea", {rows: 2}); pp.value = s.pokret_prompt || ""; pp.addEventListener("input", () => s.pokret_prompt = pp.value);
-    const izv = el("select", {}); [["ai","AI scena sa proizvodom"],["original","Prava fotka, bez izmena"]].forEach(([v,t]) => izv.append(el("option", {value:v, text:t})));
-    izv.value = s.izvor || "ai"; if (P.tip === "tema") izv.disabled = true; if ((P.tip || "").startsWith("app")) { izv.value = "original"; izv.disabled = true; }
+    const app = (P.tip || "").startsWith("app");
+    const izv = el("select", {}); (app ? [["ai","AI scena sa ljudima (ekran se ne vidi)"],["original","Pravi snimak ekrana, bez izmena"]]
+      : [["ai","AI scena sa proizvodom"],["original","Prava fotka, bez izmena"]]).forEach(([v,t]) => izv.append(el("option", {value:v, text:t})));
+    izv.value = s.izvor || "ai"; if (P.tip === "tema") izv.disabled = true;
     izv.addEventListener("change", () => { s.izvor = izv.value; crtajPlan(id); });
     // Opis scene na srpskom: izmena se pre pravljenja prevodi u nove AI promptove (par dinara).
     const polje = (k, ph) => { const x = el("input", {type:"text", placeholder: ph}); x.value = s[k] || "";
