@@ -522,7 +522,7 @@ async function osveziStanje() {
     if (!najnoviji || (m.izmenjeno || "") > (S.poslovi[najnoviji].izmenjeno || "")) najnoviji = id;
   }
   const ostalo = uplata - potroseno;
-  let tekst = `fal ≈ ${ostalo.toFixed(2)} $`;
+  let tekst = ostalo < 0 ? "fal: upiši stanje" : `fal ≈ ${ostalo.toFixed(2)} $`;  // minus znači da uplata nije upisana
   const b = $("#stanjeBtn");
   if (najnoviji) {
     try {
@@ -633,11 +633,19 @@ async function pratiAktivne() {
     } catch (e) { console.log(e); }
   }
 }
+// Vreme posla: iz id-a (GGGGMMDDHHMM, UTC) ili iz meta podataka; probni poslovi bez datuma idu na kraj.
+function vremePosla(p) {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(p.id || "");
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const d = Date.parse(p.napravljeno || p.izmenjeno || "");
+  return isNaN(d) ? 0 : d;
+}
 function crtajGrid() {
   const g = $("#grid"); g.textContent = "";
   const filt = $("#filterFmt").value;
+  // Najnovije prvo; ono što se trenutno pravi uvek na samom vrhu.
   const lista = Object.values(S.poslovi).filter(p => !filt || p.format === filt)
-    .sort((a, b) => (b.id || "").localeCompare(a.id || ""));
+    .sort((a, b) => (S.aktivni.has(b.id) - S.aktivni.has(a.id)) || (vremePosla(b) - vremePosla(a)));
   if (!lista.length) { g.append(el("div", {class:"empty", style:"grid-column:1/-1", text:"Još nema objava. Napiši prvi zahtev Srbi."})); return; }
   for (const p of lista) {
     const t = el("div", {class: "tile" + (S.izabran === p.id ? " sel" : ""), onclick: () => otvori(p.id)});
@@ -650,7 +658,11 @@ function crtajGrid() {
       t.append(el("div", {class:"spin", text: st === "u_toku" ? "Radim..." : st === "plan" ? "Plan čeka tvoju potvrdu" : st === "greska" ? "Greška" : ""}));
     }
     t.append(el("span", {class:"badge", text: (FMT_IME[p.format] || "") + (p.ocena === "dobro" ? " 👍" : p.ocena === "lose" ? " 👎" : "")}));
-    t.append(el("div", {class:"cap", text: p.naslov || p.zahtev || ""}));
+    const v = vremePosla(p);
+    t.append(el("div", {class:"cap"}, el("div", {text: p.naslov || p.zahtev || ""}),
+      v ? el("div", {style:"opacity:.8;font-size:11px;margin-top:2px", text: (st === "u_toku" ? "⏳ u izradi · " : "") +
+        new Date(v).toLocaleString("sr-Latn", {day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"})}) : null));
+    if (st === "u_toku") t.style.outline = "3px solid var(--acc)";
     g.append(t);
   }
 }
