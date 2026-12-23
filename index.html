@@ -639,10 +639,11 @@ async function pratiAktivne() {
       S.poslovi[id] = {...(S.poslovi[id] || {}), ...m};
       Object.keys(S.blobs).filter(k => k.includes(id + "/")).forEach(k => delete S.blobs[k]);
       if (m.status === "plan") poruka(`Plan je spreman: „${m.naslov || ""}“. Pogledaj i izmeni scene, tekst i opis, pa klikni Napravi.`, "bot", id);
+      else if (m.status === "slike") poruka(`Slike za „${m.naslov || ""}“ su spremne. Pogledaj ih i odobri pre videa.`, "bot", id);
       else if (m.status === "gotovo") poruka(`Gotovo! ${FMT_IME[m.format] || ""} „${m.naslov || ""}“ je spreman. Cena oko ${m.procena ? m.procena.rsd : "?"} din.`, "bot", id);
       else poruka("Nešto nije uspelo. Otvori objavu za detalje.", "bot", id);
-      obavesti("Srba", m.status === "plan" ? "Plan je spreman." : m.status === "gotovo" ? `Gotovo: ${m.naslov || ""}` : "Nešto nije uspelo.",
-               m.status !== "plan" && m.status !== "gotovo");
+      obavesti("Srba", m.status === "plan" ? "Plan je spreman." : m.status === "slike" ? "Slike su spremne za pregled." : m.status === "gotovo" ? `Gotovo: ${m.naslov || ""}` : "Nešto nije uspelo.",
+               !["plan", "slike", "gotovo"].includes(m.status));
       crtajGrid(); crtajKalendar(); osveziStanje();
       if (!S.izabran || S.izabran === id) otvori(id);
     } catch (e) { console.log(e); }
@@ -670,7 +671,7 @@ function crtajGrid() {
       const img = el("img", {alt: ""}); t.append(img);
       blobUrl(`${p.id}/${p.slicica}`, GRANA).then(u => { img.src = u; });
     } else {
-      t.append(el("div", {class:"spin", text: st === "u_toku" ? "Radim..." : st === "plan" ? "Plan čeka tvoju potvrdu" : st === "greska" ? "Greška" : ""}));
+      t.append(el("div", {class:"spin", text: st === "u_toku" ? "Radim..." : st === "plan" ? "Plan čeka tvoju potvrdu" : st === "slike" ? "Slike čekaju tvoju potvrdu" : st === "greska" ? "Greška" : ""}));
     }
     t.append(el("span", {class:"badge", text: (FMT_IME[p.format] || "") + (p.ocena === "dobro" ? " 👍" : p.ocena === "lose" ? " 👎" : "")}));
     const v = vremePosla(p);
@@ -1025,8 +1026,20 @@ async function crtajPlan(id) {
     P.scene.forEach((s, i) => { if (!s.kadar && s.izvor !== "original" && fajl.includes(`slika_${i + 1}.jpg`)) s.kadar = `slika_${i + 1}.jpg`; });
     P._kadrovi_dodeljeni = true;
   }
+  const slikeFaza = (S.poslovi[id] || {}).status === "slike" && video;
+  if (slikeFaza) {
+    const m = S.poslovi[id] || {};
+    ed.append(el("div", {class:"card", style:"border:2px solid var(--acc);padding:12px;margin:8px 0"},
+      el("b", {text: "📸 Slike su spremne. Pogledaj svaku (klik za punu veličinu)."}),
+      el("p", {class:"small", text: "Ako ti se neka ne sviđa, klikni „Napravi je iznova“ ispod nje i napiši šta da promeni. Video, glas i usne se plaćaju tek kad odobriš." +
+        (m.slike_placeno_usd ? ` Slike su koštale oko ${Math.round(m.slike_placeno_usd * KURS)} din.` : "")})));
+  }
   P.scene.forEach((s, i) => {
     const img = el("img", {alt:""});
+    if (slikeFaza && s.kadar) {
+      img.style.cssText = "width:min(46vw,240px);cursor:zoom-in";
+      img.addEventListener("click", () => { if (img.src) window.open(img.src, "_blank"); });
+    }
     // Sličica: napravljena AI slika ako postoji; kod aplikacija AI scena ne koristi snimak ekrana, pa ga i ne prikazuj.
     const appAi = (P.tip || "").startsWith("app") && s.izvor !== "original";
     if (s.kadar) blobUrl(`${id}/${s.kadar}`, GRANA).then(u => img.src = u);
@@ -1059,7 +1072,7 @@ async function crtajPlan(id) {
     foto.addEventListener("change", () => { s._ponovo = true; cena(); });
     [mesto, osobaP, radnja, nap].forEach(x => x.addEventListener("input", () => { cena(); osveziPonovo(); }));
     const ponovo = el("button", {class:"btn sec", type:"button"});
-    const osveziPonovo = () => { ponovo.textContent = (s._ponovo || s._izmenjeno) ? "🔄 Biće napravljena iznova" : (s.kadar ? "Zadržava se (klikni da je napraviš iznova)" : "Nova scena");
+    const osveziPonovo = () => { ponovo.textContent = (s._ponovo || s._izmenjeno) ? "🔄 Biće napravljena iznova" : (s.kadar ? (slikeFaza ? "Napravi je iznova" : "Zadržava se (klikni da je napraviš iznova)") : "Nova scena");
       ponovo.style.borderColor = (s._ponovo || s._izmenjeno) ? "var(--acc)" : ""; };
     ponovo.addEventListener("click", () => { if (!s.kadar) return; s._ponovo = !s._ponovo; if (!s._ponovo) s._izmenjeno = false; osveziPonovo(); cena(); });
     osveziPonovo();
@@ -1099,8 +1112,13 @@ async function crtajPlan(id) {
   [["da", "Titlovi: da, prate govor"], ["ne", "Bez titlova"]].forEach(([v, x]) => tiSel.append(el("option", {value: v, text: x})));
   tiSel.value = P.titlovi === false ? "ne" : "da"; tiSel.addEventListener("change", () => { P.titlovi = tiSel.value === "da"; });
   ed.append(el("div", {class:"row", style:"margin-top:14px"}, kvSel, video ? tiSel : null));
-  ed.append(el("div", {class:"row", style:"margin-top:14px"},
-    el("button", {class:"btn", id:"napraviBtn", text: gotov ? "Sačuvaj izmene i napravi ponovo" : "Napravi", onclick: () => napravi(id)}),
+  if (slikeFaza) ed.append(el("div", {class:"row", style:"margin-top:14px"},
+    el("button", {class:"btn", id:"odobriBtn", text: "✅ Slike su dobre, napravi video", onclick: () => {
+      if (P.scene.some(s => s._ponovo || s._izmenjeno)) return toast("Neke slike su označene za iznova: prvo klikni „Napravi označene slike iznova“.");
+      napravi(id, "izrada"); }}),
+    el("button", {class:"btn sec", text: "🔄 Napravi označene slike iznova", onclick: () => napravi(id, "slike")})));
+  else ed.append(el("div", {class:"row", style:"margin-top:14px"},
+    el("button", {class:"btn", id:"napraviBtn", text: gotov ? "Sačuvaj izmene i napravi ponovo" : (video ? "Napravi (prvo slike)" : "Napravi"), onclick: () => napravi(id)}),
     el("button", {class:"btn sec", text:"Sačuvaj plan", onclick: () => sacuvajPlan(id).then(() => toast("Plan sačuvan."))})));
   cena();
   function cena() {
@@ -1108,12 +1126,13 @@ async function crtajPlan(id) {
     const nova = s => s._ponovo || s._izmenjeno || !s.kadar;  // sačuvane, nemenjane scene se ne plaćaju ponovo
     let usd = P.scene.filter(s => s.izvor !== "original" && nova(s)).length * C.slika;
     const dur = s => (s.govor || eko) ? [4, 6, 8].find(d => d >= s.sekundi - 0.01) || 8 : Math.min(15, Math.max(3, Math.ceil(s.sekundi - 0.01)));
-    if (video) usd += P.scene.filter(s => (s.ai_video || s.govor) && (nova(s) || !s.snimak)).reduce((a, s) => a + dur(s) * (s.govor ? C.govor : C.video), 0);
+    const slikeUsd = usd;
+    if (video) usd += P.scene.filter(s => (s.ai_video || s.govor) && (nova(s) || !s.snimak || s._ponovo_snimak)).reduce((a, s) => a + dur(s) * (s.govor ? C.govor : C.video), 0);
     const c = $("#planCena");
     if (c) {
       const iznova = P.scene.map((s, i) => nova(s) && s.izvor !== "original" ? i + 1 : 0).filter(Boolean);
       const imaSacuvanih = P.scene.some(s => s.kadar);
-      c.textContent = `oko ${Math.round(usd * KURS)} din` + (imaSacuvanih ? (iznova.length ? ` · iznova: scena ${iznova.join(", ")}` : " · samo tekst i montaža, AI se ne plaća") : "");
+      c.textContent = (video && usd > slikeUsd ? `slike oko ${Math.round(slikeUsd * KURS)} din, video posle odobrenja oko ${Math.round((usd - slikeUsd) * KURS)} din` : `oko ${Math.round(usd * KURS)} din`) + (imaSacuvanih ? (iznova.length ? ` · iznova: scena ${iznova.join(", ")}` : " · samo tekst i montaža, AI se ne plaća") : "");
     }
     if (video) {
       const zbir = P.scene.reduce((a, s) => a + (+s.sekundi || 0), 0);
@@ -1127,17 +1146,21 @@ async function sacuvajPlan(id) {
   const r = await upisi(id + "/plan.json", b64(JSON.stringify(S.plan, null, 2)), `${id}: izmena plana`, GRANA, f && f.sha);
   S.planSha = r.content.sha;
 }
-async function napravi(id) {
-  const b = $("#napraviBtn"); b.disabled = true;
+async function napravi(id, mod) {
+  const b = $("#napraviBtn"); if (b) b.disabled = true;
+  const video = ["reel", "story"].includes(S.plan.format);
+  // Kod videa se prvo prave samo slike (jeftino), pa ih odobriš pre skupljeg dela (video, glas, usne).
+  if (!mod) mod = video && S.plan.scene.some(s => s.izvor !== "original" && (s._ponovo || s._izmenjeno || !s.kadar)) ? "slike" : "izrada";
   try {
     await sacuvajPlan(id);
-    await pokreni({id, mod: "izrada", format: S.plan.format, proizvod: S.plan.proizvod || "tema", jezik: S.plan.jezik || "sr",
+    await pokreni({id, mod, format: S.plan.format, proizvod: S.plan.proizvod || "tema", jezik: S.plan.jezik || "sr",
                    duzina: "auto", ai_video: "0", zahtev: "", napomena: ""});
     S.aktivni.set(id, Date.now()); sacuvajLokalno();
     S.poslovi[id] = {...S.poslovi[id], status: "u_toku"};
-    poruka(`Pravim „${S.plan.naslov || ""}“ po tvom planu. Javim kad bude gotovo.`, "bot", id);
+    poruka(mod === "slike" ? `Pravim prvo slike za „${S.plan.naslov || ""}“. Javim kad budu spremne za pregled.`
+                           : `Pravim „${S.plan.naslov || ""}“ po tvom planu. Javim kad bude gotovo.`, "bot", id);
     otvori(id);
-  } catch (e) { toast("Nije pošlo: " + e.message); b.disabled = false; }
+  } catch (e) { toast("Nije pošlo: " + e.message); if (b) b.disabled = false; }
 }
 
 // ---------- kalendar ----------
