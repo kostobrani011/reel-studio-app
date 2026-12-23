@@ -1083,7 +1083,8 @@ async function crtajPlan(id) {
     const g = el("textarea", {rows: 4}); g.value = P.glas || ""; g.addEventListener("input", () => { P.glas = g.value; cena(); });
     const mz = el("input", {type:"text"}); mz.value = P.muzika_prompt || ""; mz.addEventListener("input", () => P.muzika_prompt = mz.value);
     ed.append(el("h3", {text:"Tekst za glas"}), g, el("div", {class:"small muted", id:"glasInfo",
-                 text: P.glas_ime ? "Glas: " + P.glas_ime : ""}),
+                 text: [P.glas_ime ? "Glas: " + P.glas_ime : "",
+                        ...(P.likovi || []).filter(l => l.glas_ime).map(l => l.ime + ": " + l.glas_ime)].filter(Boolean).join(" · ")}),
               el("h3", {text:"Muzika (opis na engleskom, prazno = bez muzike)"}), mz);
   }
   const op = el("textarea", {rows: 4}); op.value = P.opis || ""; op.addEventListener("input", () => P.opis = op.value);
